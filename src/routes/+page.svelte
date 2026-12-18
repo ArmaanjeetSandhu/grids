@@ -430,6 +430,13 @@
 		numbering && flagTwoLetters ? twoLetterEntries(numbering.entries) : null
 	);
 	const twoLetterSquares = $derived(new Set(twoLetters?.flatMap((e) => e.keys)));
+	const gridLetterFontSize = $derived.by(() => {
+		let max = 0;
+		for (const sq of Object.values(grid)) {
+			if (!sq.black && sq.rebus && sq.letter.length > max) max = sq.letter.length;
+		}
+		return max > 2 ? `${1.4 / max}px` : null;
+	});
 	const constraintsName = $derived(chosenConstraints.length > 0 ? 'On' : 'Off');
 
 	function constraintNotes(where: 'below' | 'behind'): string[] {
@@ -1719,7 +1726,7 @@
 											class="letter"
 											x={col + 0.5}
 											y={row + 0.6}
-											style:font-size={sq.letter.length > 2 ? `${1.3 / sq.letter.length}px` : null}
+											style:font-size={gridLetterFontSize}
 											in:pop|global>{sq.letter}</text
 										>
 									{/key}
