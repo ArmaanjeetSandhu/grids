@@ -796,7 +796,8 @@
 				open(k) &&
 				(grid[k].letter !== prev[k]?.letter ||
 					grid[k].circled !== prev[k]?.circled ||
-					grid[k].rebus !== prev[k]?.rebus)
+					grid[k].rebus !== prev[k]?.rebus ||
+					grid[k].shaded !== prev[k]?.shaded)
 		);
 		const target = changed ?? keys[editing.idx];
 		selection = [];
@@ -849,7 +850,8 @@
 	function newGrid() {
 		const used =
 			Object.values(grid).some(
-				(s) => s.black || s.letter || s.barRight || s.barBottom || s.circled || s.rebus
+				(s) =>
+					s.black || s.letter || s.barRight || s.barBottom || s.circled || s.rebus || s.shaded
 			) ||
 			Object.keys(clues).length > 0 ||
 			title.trim() !== '' ||
@@ -959,10 +961,12 @@
 				sq.letter = '';
 				sq.circled = false;
 				sq.rebus = false;
+				sq.shaded = false;
 			}
 		const ws = wallsOf(next);
 		const lettered = (key: string) => next[key].letter !== '';
-		const marked = (key: string) => lettered(key) || next[key].circled || next[key].rebus;
+		const marked = (key: string) =>
+			lettered(key) || next[key].circled || next[key].rebus || next[key].shaded;
 
 		if (bars) {
 			const { lo, hi } = barTarget(rows, cols);
@@ -990,6 +994,7 @@
 				next[k].letter = '';
 				next[k].circled = false;
 				next[k].rebus = false;
+				next[k].shaded = false;
 			}
 		}
 
@@ -1013,6 +1018,7 @@
 				grid[k].letter = '';
 				grid[k].circled = false;
 				grid[k].rebus = false;
+				grid[k].shaded = false;
 			}
 		}
 		editing = null;
@@ -1236,6 +1242,14 @@
 		for (const k of keys) grid[k].circled = circled;
 	}
 
+	function toggleShaded() {
+		if (!editing) return;
+		const keys = (multi ? selection : [editing.keys[editing.idx]]).filter((k) => !grid[k].black);
+		if (keys.length === 0) return;
+		const shaded = !keys.every((k) => grid[k].shaded);
+		for (const k of keys) grid[k].shaded = shaded;
+	}
+
 	function clearSelected() {
 		for (const k of selection) grid[k].letter = '';
 	}
@@ -1271,6 +1285,9 @@
 		} else if (e.code === 'KeyR' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
 			e.preventDefault();
 			toggleRebus();
+		} else if (e.code === 'KeyS' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			e.preventDefault();
+			toggleShaded();
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			toggleDirection();
@@ -1684,6 +1701,7 @@
 									class:shade1={shade === 1}
 									class:shade2={shade === 2}
 									class:shade3={shade === 3}
+									class:shaded={sq.shaded && !sq.black}
 									class:linked={linkedSet.has(key)}
 									class:run={runSet.has(key) || clueSet.has(key)}
 									class:caret={multi ? selectedSet.has(key) : key === caretKey}
@@ -2666,6 +2684,9 @@
 	.sq.shade3 {
 		fill: var(--shade-3);
 	}
+	.sq.shaded {
+		fill: #d3d3d3;
+	}
 	.sq.linked {
 		fill: var(--linked);
 	}
@@ -2674,6 +2695,15 @@
 	}
 	.sq.caret {
 		fill: var(--caret);
+	}
+	.sq.shaded.linked {
+		fill: color-mix(in srgb, #d3d3d3 55%, var(--linked));
+	}
+	.sq.shaded.run {
+		fill: color-mix(in srgb, #d3d3d3 45%, var(--run));
+	}
+	.sq.shaded.caret {
+		fill: color-mix(in srgb, #d3d3d3 35%, var(--caret));
 	}
 
 	rect.unched {

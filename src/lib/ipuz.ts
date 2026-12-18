@@ -181,10 +181,15 @@ function content(p: Puzzle) {
 			const cell = black ? block : label(key);
 			const barred = barsAt(p.grid, p.rows, p.cols, r, c);
 			const circled = !black && p.grid[key].circled;
-			if (!barred && !circled) return cell;
+			const shaded = !black && p.grid[key].shaded;
+			if (!barred && !circled && !shaded) return cell;
 			return {
 				cell,
-				style: { ...(circled && { shapebg: CIRCLE }), ...(barred && { barred }) }
+				style: {
+					...(shaded && { color: 'D3D3D3' }),
+					...(circled && { shapebg: CIRCLE }),
+					...(barred && { barred })
+				}
 			};
 		})
 	);
@@ -336,6 +341,10 @@ export function fromIpuz(data: unknown): Puzzle {
 		const shape = styleOf(r, c).shapebg;
 		return typeof shape === 'string' && shape.trim().toLowerCase() === CIRCLE;
 	};
+	const shadedAt = (r: number, c: number) => {
+		const color = styleOf(r, c).color;
+		return typeof color === 'string' && color.trim().replace(/^#/, '').toUpperCase() === 'D3D3D3';
+	};
 	const flagged = new Set<string>();
 	if (Array.isArray(data[REBUS_FIELD]))
 		for (const at of data[REBUS_FIELD]) {
@@ -363,7 +372,8 @@ export function fromIpuz(data: unknown): Puzzle {
 				barRight: c + 1 < cols && (here.includes('R') || sides(r, c + 1).includes('L')),
 				barBottom: r + 1 < rows && (here.includes('B') || sides(r + 1, c).includes('T')),
 				circled: !black && circledAt(r, c),
-				rebus: !black && (flagged.has(key) || needsRebus(letter))
+				rebus: !black && (flagged.has(key) || needsRebus(letter)),
+				shaded: !black && shadedAt(r, c)
 			};
 			if (black || label === undefined) continue;
 			if (label !== empty && !labelled.has(label)) labelled.set(label, key);

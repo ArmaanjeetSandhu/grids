@@ -9,6 +9,7 @@ export interface Square {
 	barBottom: boolean;
 	circled: boolean;
 	rebus: boolean;
+	shaded: boolean;
 }
 
 export type Grid = Record<string, Square>;
@@ -61,7 +62,8 @@ export const emptySquare = (): Square => ({
 	barRight: false,
 	barBottom: false,
 	circled: false,
-	rebus: false
+	rebus: false,
+	shaded: false
 });
 
 export function transposeGrid(grid: Grid, rows: number, cols: number): Grid {
@@ -75,7 +77,8 @@ export function transposeGrid(grid: Grid, rows: number, cols: number): Grid {
 				barRight: square.barBottom,
 				barBottom: square.barRight,
 				circled: square.circled,
-				rebus: square.rebus
+				rebus: square.rebus,
+				shaded: square.shaded
 			};
 		}
 	return flipped;

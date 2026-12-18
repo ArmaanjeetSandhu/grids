@@ -106,7 +106,8 @@ export function loadPuzzle(): Puzzle | null {
 			barRight: sq.barRight === true,
 			barBottom: sq.barBottom === true,
 			circled: sq.circled === true,
-			rebus: !black && (sq.rebus === true || needsRebus(letter))
+			rebus: !black && (sq.rebus === true || needsRebus(letter)),
+			shaded: !black && sq.shaded === true
 		};
 	}
 
