@@ -122,10 +122,20 @@
 	});
 
 	const entryLengths = $derived(
-		(numbering?.entries ?? []).map((e) => ({ axis: e.axis, length: e.keys.length }))
+		(numbering?.entries ?? []).map((e) => ({
+			axis: e.axis,
+			length:
+				statsLengthMode === 'letters'
+					? e.keys.reduce((sum, k) => {
+							const letter = grid[k]?.letter ?? '';
+							return sum + (letter ? [...letter].length : 1);
+						}, 0)
+					: e.keys.length
+		}))
 	);
 
 	let statsOpen = $state(false);
+	let statsLengthMode = $state<'squares' | 'letters'>('squares');
 
 	function toggleStats() {
 		if (!statsOpen) {
@@ -1929,6 +1939,27 @@
 					<div class="stats-view" transition:fly={{ y: 16, duration: DURATION.slow }}>
 						<div class="stats-sheet" style:width="{layoutW}px" style:height="{layoutH}px">
 							<LengthHistogram entries={entryLengths} />
+							<div class="stats-toolbar">
+								<span class="stats-toolbar-label">Count by</span>
+								<div class="segmented" role="group" aria-label="Entry length counted by">
+									<button
+										type="button"
+										class:active={statsLengthMode === 'squares'}
+										aria-pressed={statsLengthMode === 'squares'}
+										onclick={() => (statsLengthMode = 'squares')}
+									>
+										Squares
+									</button>
+									<button
+										type="button"
+										class:active={statsLengthMode === 'letters'}
+										aria-pressed={statsLengthMode === 'letters'}
+										onclick={() => (statsLengthMode = 'letters')}
+									>
+										Letters
+									</button>
+								</div>
+							</div>
 						</div>
 					</div>
 				{/if}
@@ -2231,6 +2262,59 @@
 	.stats-sheet {
 		max-width: 100%;
 		max-height: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	.stats-sheet :global(.histogram) {
+		flex: 1;
+		min-height: 0;
+		height: auto;
+	}
+	.stats-toolbar {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+	}
+	.stats-toolbar-label {
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--on-mat-dim);
+	}
+	.segmented {
+		display: inline-flex;
+		border: 1px solid rgb(255 255 255 / 0.25);
+		background: rgb(0 0 0 / 0.15);
+	}
+	.segmented button {
+		padding: 0.35rem 0.75rem;
+		border: 0;
+		border-right: 1px solid rgb(255 255 255 / 0.18);
+		background: transparent;
+		color: var(--on-mat-dim);
+		font: inherit;
+		font-size: 0.8rem;
+		line-height: 1.2;
+		cursor: pointer;
+	}
+	.segmented button:last-child {
+		border-right: 0;
+	}
+	.segmented button:hover {
+		color: var(--on-mat);
+		background: rgb(255 255 255 / 0.06);
+	}
+	.segmented button.active {
+		background: var(--rule);
+		color: #1a1a1a;
+		font-weight: 600;
+	}
+	.segmented button:focus-visible {
+		outline: 2px solid var(--rule);
+		outline-offset: 2px;
 	}
 	.chip.on {
 		border-color: var(--rule);
