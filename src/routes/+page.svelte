@@ -1927,9 +1927,9 @@
 									</label>
 								</section>
 							{:else}
-								{#each [['across', 'Across'], ['down', 'Down']] as const as [ax, title] (ax)}
+								{#each [['across', 'Across'], ['down', 'Down']] as const as [ax, heading] (ax)}
 									<section class="clue-col">
-										<h2>{title}</h2>
+										<h2>{heading}</h2>
 										{#if clueLists[ax].length === 0}
 											<p class="empty">No {ax} entries.</p>
 										{:else}
@@ -1947,7 +1947,7 @@
 															rows="1"
 															value={clues[c.id] ?? ''}
 															placeholder={cluePlaceholder(c)}
-															aria-label="{c.number} {title}, {c.word}"
+															aria-label="{c.number} {heading}, {c.word}"
 															spellcheck="true"
 															oninput={(e) => (clues[c.id] = e.currentTarget.value)}
 															onfocus={() => (activeClue = c.id)}
