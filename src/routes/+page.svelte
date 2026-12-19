@@ -150,11 +150,18 @@
 	const BLANK = '·';
 
 	type ClueRow = { id: string; number: number; word: string; keys: string[] };
+	type Author = { id: string; name: string };
+
+	const authorId = () =>
+		globalThis.crypto?.randomUUID?.() ?? `author-${Math.random().toString(36).slice(2)}`;
+	const toAuthors = (names: string[]) =>
+		(names.length ? names.slice(0, MAX_AUTHORS) : ['']).map((name) => ({ id: authorId(), name }));
+	const authorNames = () => authors.map((author) => author.name);
 
 	let clues = $state<Record<string, string>>({});
 	let activeClue = $state<string | null>(null);
 	let title = $state('');
-	let authors = $state<string[]>(['']);
+	let authors = $state<Author[]>(toAuthors(['']));
 	let intro = $state('');
 	let notes = $state('');
 	let cluePage = $state<'clues' | 'details'>('clues');
@@ -185,7 +192,7 @@
 
 	async function addAuthor() {
 		if (authors.length >= MAX_AUTHORS) return;
-		authors = [...authors, ''];
+		authors = [...authors, { id: authorId(), name: '' }];
 		commit();
 		await tick();
 		document.getElementById(`puzzle-author-${authors.length - 1}`)?.focus();
@@ -227,7 +234,7 @@
 			grid,
 			clues,
 			title,
-			authors,
+			authors: authorNames(),
 			intro,
 			notes,
 			extra,
@@ -256,7 +263,7 @@
 				grid,
 				clues,
 				title,
-				authors,
+				authors: authorNames(),
 				intro,
 				notes,
 				extra,
@@ -405,7 +412,7 @@
 	$effect(() => {
 		if (!settingsRestored) return;
 		if (size)
-			savePuzzle({ ...size, mode, grid, clues, title, authors, intro, notes, extra, baseline });
+			savePuzzle({ ...size, mode, grid, clues, title, authors: authorNames(), intro, notes, extra, baseline });
 		else clearPuzzle();
 	});
 
@@ -697,7 +704,7 @@
 		clues = p.clues;
 		activeClue = null;
 		title = p.title;
-		authors = p.authors.length ? p.authors.slice(0, MAX_AUTHORS) : [''];
+		authors = toAuthors(p.authors);
 		intro = p.intro;
 		notes = p.notes;
 		cluePage = 'clues';
@@ -723,7 +730,7 @@
 
 	type GridSnapshot = { grid: Grid };
 	type CluesSnapshot = { clues: Record<string, string> };
-	type DetailsSnapshot = { title: string; authors: string[]; intro: string; notes: string };
+	type DetailsSnapshot = { title: string; authors: Author[]; intro: string; notes: string };
 
 	const histories = {
 		grid: createHistory<GridSnapshot>(
@@ -741,10 +748,17 @@
 			}
 		),
 		details: createHistory<DetailsSnapshot>(
-			() => ({ title, authors, intro, notes }),
+			() => ({
+				title,
+				authors: authors.map((author) => ({ ...author })),
+				intro,
+				notes
+			}),
 			(next) => {
 				title = next.title;
-				authors = next.authors.length ? next.authors : [''];
+				authors = next.authors.length
+					? next.authors.map((author) => ({ ...author }))
+					: toAuthors(['']);
 				intro = next.intro;
 				notes = next.notes;
 			}
@@ -855,7 +869,7 @@
 			) ||
 			Object.keys(clues).length > 0 ||
 			title.trim() !== '' ||
-			authors.some((a) => a.trim() !== '') ||
+			authors.some((a) => a.name.trim() !== '') ||
 			intro.trim() !== '' ||
 			notes.trim() !== '';
 		if (used) {
@@ -1856,7 +1870,7 @@
 									<div class="detail" role="group" aria-labelledby="details-by">
 										<span class="detail-label" id="details-by">By</span>
 										<div class="authors">
-											{#each authors, i (i)}
+											{#each authors as author, i (author.id)}
 												<div class="author-row" in:fade>
 													<input
 														id="puzzle-author-{i}"
@@ -1865,7 +1879,7 @@
 														aria-label="Author {i + 1}"
 														autocomplete="off"
 														spellcheck="false"
-														bind:value={authors[i]}
+														bind:value={author.name}
 														onblur={commit}
 														onkeydown={blurOn(['Enter', 'Escape'])}
 													/>
