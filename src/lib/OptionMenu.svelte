@@ -63,7 +63,6 @@
 	<button
 		class="chip"
 		class:on
-		aria-haspopup="true"
 		aria-expanded={open}
 		onmousedown={(e) => e.preventDefault()}
 		onclick={ontoggle}

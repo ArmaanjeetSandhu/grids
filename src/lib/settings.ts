@@ -9,6 +9,7 @@ export type Settings = {
 	mode: GridMode;
 	symmetry: SymmetryKey[];
 	constraints: ConstraintKey[];
+	cluesCollapsed: boolean;
 };
 
 const STORAGE_KEY = 'grids:settings';
@@ -46,6 +47,7 @@ export function loadSettings(): Partial<Settings> {
 	if (validSize(data.rows)) settings.rows = data.rows;
 	if (validSize(data.cols)) settings.cols = data.cols;
 	if (data.mode === 'blocks' || data.mode === 'bars') settings.mode = data.mode;
+	if (typeof data.cluesCollapsed === 'boolean') settings.cluesCollapsed = data.cluesCollapsed;
 	return settings;
 }
 

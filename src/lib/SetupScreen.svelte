@@ -96,12 +96,8 @@
 				{/each}
 			</div>
 			<div class="create-row">
-				<div
-					class="segmented"
-					class:second={mode === MODES[1][0]}
-					role="radiogroup"
-					aria-label="Divided by"
-				>
+				<fieldset class="segmented" class:second={mode === MODES[1][0]}>
+					<legend>Divided by</legend>
 					<span class="segment-thumb" aria-hidden="true"></span>
 					{#each MODES as [value, label] (value)}
 						<label class="segment" class:on={mode === value}>
@@ -109,7 +105,7 @@
 							{label}
 						</label>
 					{/each}
-				</div>
+				</fieldset>
 				<button
 					type="submit"
 					class="primary"
@@ -193,7 +189,22 @@
 		isolation: isolate;
 		display: flex;
 		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
 		background: var(--paper);
+	}
+	.segmented legend {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
 	}
 	.segment-thumb {
 		position: absolute;

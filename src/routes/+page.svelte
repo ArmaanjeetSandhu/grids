@@ -147,6 +147,10 @@
 		statsOpen = !statsOpen;
 	}
 
+	function toggleClues() {
+		cluesCollapsed = !cluesCollapsed;
+	}
+
 	const BLANK = '·';
 
 	type ClueRow = { id: string; number: number; word: string; keys: string[] };
@@ -339,6 +343,7 @@
 
 	let chosenSymmetry = $state<SymmetryKey[]>([]);
 	let symmetryOpen = $state(false);
+	let cluesCollapsed = $state(false);
 
 	const symmetry = $derived(size ? symmetryOptions(chosenSymmetry, size.rows, size.cols) : []);
 	const activeSymmetry = $derived(symmetry.filter((s) => s.checked).map((s) => s.key));
@@ -350,6 +355,22 @@
 	);
 
 	const diagonalObeyed = $derived(symmetric === true && activeSymmetry.includes('diagonal'));
+
+	const gridEmpty = $derived(
+		size !== null &&
+			cells.every(({ key }) => {
+				const sq = grid[key];
+				return (
+					!sq.black &&
+					!sq.letter &&
+					!sq.barRight &&
+					!sq.barBottom &&
+					!sq.circled &&
+					!sq.rebus &&
+					!sq.shaded
+				);
+			})
+	);
 
 	function toggleSymmetry(key: SymmetryKey) {
 		const option = symmetry.find((s) => s.key === key);
@@ -392,6 +413,7 @@
 		if (saved.mode) modeInput = saved.mode;
 		if (saved.symmetry) chosenSymmetry = saved.symmetry;
 		if (saved.constraints) chosenConstraints = saved.constraints;
+		if (typeof saved.cluesCollapsed === 'boolean') cluesCollapsed = saved.cluesCollapsed;
 		const puzzle = loadPuzzle();
 		if (puzzle) load(puzzle);
 		settingsRestored = true;
@@ -405,14 +427,26 @@
 			cols: sizeInput.cols,
 			mode: modeInput,
 			symmetry: [...chosenSymmetry],
-			constraints: [...chosenConstraints]
+			constraints: [...chosenConstraints],
+			cluesCollapsed
 		});
 	});
 
 	$effect(() => {
 		if (!settingsRestored) return;
 		if (size)
-			savePuzzle({ ...size, mode, grid, clues, title, authors: authorNames(), intro, notes, extra, baseline });
+			savePuzzle({
+				...size,
+				mode,
+				grid,
+				clues,
+				title,
+				authors: authorNames(),
+				intro,
+				notes,
+				extra,
+				baseline
+			});
 		else clearPuzzle();
 	});
 
@@ -529,10 +563,6 @@
 	const STACK_PAD = { x: 16, y: 20 };
 
 	const sidePanelW = $derived(Math.round(Math.min(384, Math.max(200, stageW * 0.3))));
-	const sideRoom = $derived({
-		w: stageW - 48 - sidePanelW - PANEL_GAP - GUTTER.x,
-		h: stageH - 48 - GUTTER.y
-	});
 	const stackRoom = $derived({
 		w: stageW - 48 - GUTTER.x,
 		h: stageH - 2 * STACK_PAD.y - GUTTER.y - STACK_GAP - STACK_PANEL_MIN
@@ -544,7 +574,15 @@
 		return Math.max(Math.round(12 * dpr), Math.min(Math.round(64 * dpr), Math.floor(fit * dpr)));
 	}
 
-	const stacked = $derived(fitCell(stackRoom) > fitCell(sideRoom));
+	const stacked = $derived(
+		fitCell(stackRoom) >
+			fitCell({ w: stageW - 48 - sidePanelW - PANEL_GAP - GUTTER.x, h: stageH - 48 - GUTTER.y })
+	);
+	const showClues = $derived(!(cluesCollapsed && !stacked));
+	const sideRoom = $derived({
+		w: stageW - 48 - (showClues ? sidePanelW + PANEL_GAP : 0) - GUTTER.x,
+		h: stageH - 48 - GUTTER.y
+	});
 	const room = $derived(stacked ? stackRoom : sideRoom);
 
 	const cellDev = $derived(fitCell(room));
@@ -656,6 +694,13 @@
 		if (!stacked) return size.rows * cell;
 		const left = stageH - 2 * STACK_PAD.y - GUTTER.y - size.rows * cell - STACK_GAP;
 		return Math.max(STACK_PANEL_MIN, Math.floor(left));
+	});
+	const statsW = $derived.by(() => {
+		if (!size) return Math.max(0, stageW - 48);
+		if (showClues && layoutW > 0) return layoutW;
+		const gridW = GUTTER.x + size.cols * cell;
+		const expanded = stacked ? Math.max(gridW, panelW) : gridW + PANEL_GAP + sidePanelW;
+		return Math.min(expanded, Math.max(0, stageW - 48));
 	});
 
 	const multi = $derived(selection.length > 0);
@@ -864,8 +909,7 @@
 	function newGrid() {
 		const used =
 			Object.values(grid).some(
-				(s) =>
-					s.black || s.letter || s.barRight || s.barBottom || s.circled || s.rebus || s.shaded
+				(s) => s.black || s.letter || s.barRight || s.barBottom || s.circled || s.rebus || s.shaded
 			) ||
 			Object.keys(clues).length > 0 ||
 			title.trim() !== '' ||
@@ -1603,7 +1647,7 @@
 							</button>
 						{/if}
 
-						{#if !diagonalObeyed}
+						{#if !diagonalObeyed && !gridEmpty}
 							<button
 								class="chip"
 								onmousedown={keepFocus}
@@ -1830,146 +1874,170 @@
 						/>
 					</div>
 
-					<div
-						bind:this={clueSheetEl}
-						class="clue-sheet"
-						style:width="{panelW}px"
-						style:height="{panelH}px"
-						style:margin-top={stacked ? null : `${GUTTER.y}px`}
-					>
-						<aside
-							class="clues"
-							class:on-details={cluePage === 'details'}
-							aria-label={cluePage === 'details' ? 'Puzzle details' : 'Clues'}
-							tabindex="-1"
-							bind:this={cluesEl}
-						>
-							<div class="title-field" bind:this={titleFieldEl}>
-								<input
-									id="puzzle-title"
-									aria-label="Title"
-									type="text"
-									placeholder="Untitled puzzle"
-									autocomplete="off"
-									spellcheck="true"
-									bind:value={title}
-									onblur={commit}
-									onkeydown={blurOn(['Enter', 'Escape'])}
-								/>
-							</div>
+					<div class="clue-pane" class:collapsed={!showClues} class:stacked>
+						{#if !stacked}
 							<button
 								type="button"
-								class="page-curl"
-								class:left={cluePage === 'details'}
-								aria-label={cluePage === 'details' ? 'Back to clues' : 'Turn to puzzle details'}
-								title={cluePage === 'details' ? 'Back to clues' : 'Puzzle details'}
-								onclick={() => showPage(cluePage === 'details' ? 'clues' : 'details')}
-							></button>
-							{#if cluePage === 'details'}
-								<section class="details" aria-label="Puzzle details">
-									<div class="detail" role="group" aria-labelledby="details-by">
-										<span class="detail-label" id="details-by">By</span>
-										<div class="authors">
-											{#each authors as author, i (author.id)}
-												<div class="author-row" in:fade>
-													<input
-														id="puzzle-author-{i}"
-														type="text"
-														placeholder={i === 0 ? 'Author' : 'Another author'}
-														aria-label="Author {i + 1}"
-														autocomplete="off"
-														spellcheck="false"
-														bind:value={author.name}
-														onblur={commit}
-														onkeydown={blurOn(['Enter', 'Escape'])}
-													/>
-													{#if i > 0}
-														<button
-															type="button"
-															class="author-button"
-															aria-label="Remove author {i + 1}"
-															title="Remove this author"
-															onclick={() => removeAuthor(i)}>&minus;</button
-														>
-													{/if}
-													{#if i === authors.length - 1 && authors.length < MAX_AUTHORS}
-														<button
-															type="button"
-															class="author-button"
-															aria-label="Add another author"
-															title="Add another author"
-															onclick={addAuthor}>+</button
-														>
-													{/if}
-												</div>
-											{/each}
-										</div>
+								class="clue-toggle"
+								onmousedown={keepFocus}
+								onclick={toggleClues}
+								aria-label={showClues ? 'Hide clues' : 'Show clues'}
+								aria-expanded={showClues}
+								title={showClues ? 'Hide clues' : 'Show clues'}
+							>
+								<span class="clue-toggle-glyph" aria-hidden="true">⋮</span>
+							</button>
+						{/if}
+
+						<div
+							class="clue-sheet-wrap"
+							class:collapsed={!showClues}
+							inert={!showClues}
+							aria-hidden={!showClues}
+							style:width={stacked || showClues ? `${panelW}px` : '0px'}
+						>
+							<div
+								bind:this={clueSheetEl}
+								class="clue-sheet"
+								style:width="{panelW}px"
+								style:height="{panelH}px"
+								style:margin-top={stacked ? null : `${GUTTER.y}px`}
+							>
+								<aside
+									class="clues"
+									class:on-details={cluePage === 'details'}
+									aria-label={cluePage === 'details' ? 'Puzzle details' : 'Clues'}
+									tabindex="-1"
+									bind:this={cluesEl}
+								>
+									<div class="title-field" bind:this={titleFieldEl}>
+										<input
+											id="puzzle-title"
+											aria-label="Title"
+											type="text"
+											placeholder="Untitled puzzle"
+											autocomplete="off"
+											spellcheck="true"
+											bind:value={title}
+											onblur={commit}
+											onkeydown={blurOn(['Enter', 'Escape'])}
+										/>
 									</div>
-									<label class="detail">
-										<span class="detail-label">Intro</span>
-										<textarea
-											rows="3"
-											placeholder="Shown to solvers before they start: a theme description, special instructions, an explanation of how the puzzle works, or anything else that helps them get going."
-											spellcheck="true"
-											bind:value={intro}
-											onblur={commit}
-											onkeydown={blurOn(['Escape'])}></textarea>
-									</label>
-									<label class="detail">
-										<span class="detail-label">Notes</span>
-										<textarea
-											rows="3"
-											placeholder="Free-form notes about the puzzle: constructor comments, background information, dedications, errata, or other details."
-											spellcheck="true"
-											bind:value={notes}
-											onblur={commit}
-											onkeydown={blurOn(['Escape'])}></textarea>
-									</label>
-								</section>
-							{:else}
-								{#each [['across', 'Across'], ['down', 'Down']] as const as [ax, heading] (ax)}
-									<section class="clue-col">
-										<h2>{heading}</h2>
-										{#if clueLists[ax].length === 0}
-											<p class="empty">No {ax} entries.</p>
-										{:else}
-											<ol style:--num-digits={String(clueLists[ax].at(-1)?.number ?? 1).length}>
-												{#each clueLists[ax] as c (c.id)}
-													<li
-														class:active={activeClue === c.id || gridClue === c.id}
-														data-clue={c.id}
-														animate:flip={{ duration: flipDuration() }}
-														in:fade
-													>
-														<label for="clue-{c.id}" class="clue-num">{c.number}</label>
-														<textarea
-															id="clue-{c.id}"
-															rows="1"
-															value={clues[c.id] ?? ''}
-															placeholder={cluePlaceholder(c)}
-															aria-label="{c.number} {heading}, {c.word}"
-															spellcheck="true"
-															oninput={(e) => (clues[c.id] = e.currentTarget.value)}
-															onfocus={() => (activeClue = c.id)}
-															onblur={() => {
-																if (activeClue === c.id) activeClue = null;
-																commit();
-															}}
-															onkeydown={blurOn(['Enter', 'Escape'])}></textarea>
-														<span class="answer">{c.word} ({c.word.length})</span>
-													</li>
-												{/each}
-											</ol>
-										{/if}
-									</section>
-								{/each}
-							{/if}
-						</aside>
+									<button
+										type="button"
+										class="page-curl"
+										class:left={cluePage === 'details'}
+										aria-label={cluePage === 'details' ? 'Back to clues' : 'Turn to puzzle details'}
+										title={cluePage === 'details' ? 'Back to clues' : 'Puzzle details'}
+										onclick={() => showPage(cluePage === 'details' ? 'clues' : 'details')}
+									></button>
+									{#if cluePage === 'details'}
+										<section class="details" aria-label="Puzzle details">
+											<div class="detail" role="group" aria-labelledby="details-by">
+												<span class="detail-label" id="details-by">By</span>
+												<div class="authors">
+													{#each authors as author, i (author.id)}
+														<div class="author-row" in:fade>
+															<input
+																id="puzzle-author-{i}"
+																type="text"
+																placeholder={i === 0 ? 'Author' : 'Another author'}
+																aria-label="Author {i + 1}"
+																autocomplete="off"
+																spellcheck="false"
+																bind:value={author.name}
+																onblur={commit}
+																onkeydown={blurOn(['Enter', 'Escape'])}
+															/>
+															{#if i > 0}
+																<button
+																	type="button"
+																	class="author-button"
+																	aria-label="Remove author {i + 1}"
+																	title="Remove this author"
+																	onclick={() => removeAuthor(i)}>&minus;</button
+																>
+															{/if}
+															{#if i === authors.length - 1 && authors.length < MAX_AUTHORS}
+																<button
+																	type="button"
+																	class="author-button"
+																	aria-label="Add another author"
+																	title="Add another author"
+																	onclick={addAuthor}>+</button
+																>
+															{/if}
+														</div>
+													{/each}
+												</div>
+											</div>
+											<label class="detail">
+												<span class="detail-label">Intro</span>
+												<textarea
+													rows="3"
+													placeholder="Shown to solvers before they start: a theme description, special instructions, an explanation of how the puzzle works, or anything else that helps them get going."
+													spellcheck="true"
+													bind:value={intro}
+													onblur={commit}
+													onkeydown={blurOn(['Escape'])}></textarea>
+											</label>
+											<label class="detail">
+												<span class="detail-label">Notes</span>
+												<textarea
+													rows="3"
+													placeholder="Free-form notes about the puzzle: constructor comments, background information, dedications, errata, or other details."
+													spellcheck="true"
+													bind:value={notes}
+													onblur={commit}
+													onkeydown={blurOn(['Escape'])}></textarea>
+											</label>
+										</section>
+									{:else}
+										{#each [['across', 'Across'], ['down', 'Down']] as const as [ax, heading] (ax)}
+											<section class="clue-col">
+												<h2>{heading}</h2>
+												{#if clueLists[ax].length === 0}
+													<p class="empty">No {ax} entries.</p>
+												{:else}
+													<ol style:--num-digits={String(clueLists[ax].at(-1)?.number ?? 1).length}>
+														{#each clueLists[ax] as c (c.id)}
+															<li
+																class:active={activeClue === c.id || gridClue === c.id}
+																data-clue={c.id}
+																animate:flip={{ duration: flipDuration() }}
+																in:fade
+															>
+																<label for="clue-{c.id}" class="clue-num">{c.number}</label>
+																<textarea
+																	id="clue-{c.id}"
+																	rows="1"
+																	value={clues[c.id] ?? ''}
+																	placeholder={cluePlaceholder(c)}
+																	aria-label="{c.number} {heading}, {c.word}"
+																	spellcheck="true"
+																	oninput={(e) => (clues[c.id] = e.currentTarget.value)}
+																	onfocus={() => (activeClue = c.id)}
+																	onblur={() => {
+																		if (activeClue === c.id) activeClue = null;
+																		commit();
+																	}}
+																	onkeydown={blurOn(['Enter', 'Escape'])}></textarea>
+																<span class="answer">{c.word} ({c.word.length})</span>
+															</li>
+														{/each}
+													</ol>
+												{/if}
+											</section>
+										{/each}
+									{/if}
+								</aside>
+							</div>
+						</div>
 					</div>
 				</div>
 				{#if statsOpen}
 					<div class="stats-view" transition:fly={{ y: 16, duration: DURATION.slow }}>
-						<div class="stats-sheet" style:width="{layoutW}px" style:height="{layoutH}px">
+						<div class="stats-sheet" style:width="{statsW}px" style:height="{layoutH}px">
 							<LengthHistogram entries={entryLengths} />
 							<div class="stats-toolbar">
 								<span class="stats-toolbar-label">Count by</span>
@@ -2140,9 +2208,11 @@
 
 	.mat {
 		--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+		--ease-soft: cubic-bezier(0.2, 0.9, 0.2, 1);
 		--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 		--t-quick: 120ms;
 		--t-base: 180ms;
+		--t-slow: 320ms;
 	}
 	:global(.mat .primary),
 	:global(.mat .secondary),
@@ -2352,6 +2422,89 @@
 		border-color: var(--rule);
 		color: var(--rule);
 		font-weight: 600;
+	}
+
+	.clue-pane {
+		position: relative;
+		flex: 0 0 auto;
+		transition: margin-left var(--t-slow) var(--ease-soft);
+	}
+	.clue-pane.collapsed {
+		width: 0;
+		margin-left: -24px;
+		align-self: center;
+	}
+	.clue-pane.stacked {
+		width: auto;
+		margin-left: 0;
+	}
+	.clue-toggle {
+		position: absolute;
+		left: -14px;
+		top: 50%;
+		transform: translateY(-50%);
+		z-index: 3;
+		width: 28px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 1px solid rgb(255 255 255 / 0.16);
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.14);
+		color: rgb(238 243 239 / 0.62);
+		backdrop-filter: blur(4px);
+		-webkit-backdrop-filter: blur(4px);
+		box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+		transition:
+			left var(--t-slow) var(--ease-soft),
+			background-color var(--t-quick) var(--ease-out),
+			border-color var(--t-quick) var(--ease-out),
+			color var(--t-quick) var(--ease-out),
+			transform var(--t-quick) var(--ease-out),
+			opacity var(--t-quick) var(--ease-out);
+	}
+	.clue-pane.collapsed .clue-toggle {
+		left: 12px;
+	}
+	.clue-toggle:hover {
+		background: rgb(0 0 0 / 0.28);
+		border-color: rgb(255 255 255 / 0.28);
+		color: var(--on-mat);
+	}
+	.clue-toggle:active {
+		transform: translateY(-50%) scale(0.97);
+	}
+	.clue-toggle:focus-visible {
+		outline: 2px solid var(--rule);
+		outline-offset: 2px;
+	}
+	.clue-toggle-glyph {
+		display: block;
+		font-size: 18px;
+		line-height: 1;
+		font-weight: 600;
+		letter-spacing: 0;
+		transform: translateY(-1px);
+		user-select: none;
+	}
+	.clue-sheet-wrap {
+		overflow: hidden;
+		max-width: min(384px, calc(100vw - 64px));
+		opacity: 1;
+		transform: translateX(0);
+		transition:
+			width 420ms var(--ease-soft),
+			max-width 420ms var(--ease-soft),
+			opacity 280ms var(--ease-out),
+			transform 420ms var(--ease-soft);
+		will-change: width, transform, opacity;
+	}
+	.clue-sheet-wrap.collapsed {
+		max-width: 0;
+		opacity: 0;
+		transform: translateX(-18px);
+		pointer-events: none;
 	}
 
 	.clue-sheet {
