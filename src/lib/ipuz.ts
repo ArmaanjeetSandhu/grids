@@ -16,6 +16,7 @@ import {
 	type GridMode
 } from './crossword';
 import { citedReferences, referenceKey, titled } from './references';
+import { clueText, sanitizeClueHtml } from './clueHtml';
 
 export interface Puzzle {
 	rows: number;
@@ -206,7 +207,7 @@ function content(p: Puzzle) {
 						return key !== self && present.has(key);
 					})
 					.map((r) => ({ direction: titled(r.axis), number: r.number }));
-				const clue = toHtml(text);
+				const clue = sanitizeClueHtml(text);
 				return references.length ? { number: e.number, clue, references } : [e.number, clue];
 			});
 	const title = p.title.trim();
@@ -404,8 +405,8 @@ export function fromIpuz(data: unknown): Puzzle {
 		};
 		list.forEach((clue, i) => {
 			const [entry, html] = resolve(clue, i);
-			const text = toText(html);
-			if (entry && text) clues[entryId(entry)] = text;
+			const text = sanitizeClueHtml(html);
+			if (entry && clueText(text).trim()) clues[entryId(entry)] = text;
 		});
 	}
 

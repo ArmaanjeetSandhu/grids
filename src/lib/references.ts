@@ -1,4 +1,5 @@
 import { entryId, transposeEntryId, type Axis, type Entry, type Numbering } from './crossword';
+import { clueText } from './clueHtml';
 
 export interface Reference {
 	axis: Axis;
@@ -44,8 +45,9 @@ const citedIn = (leading: string, last: string) => [
 ];
 
 export function citedReferences(text: string): Reference[] {
+	const plain = clueText(text);
 	const seen = new Map<string, Reference>();
-	for (const [, leading, last, , word] of text.matchAll(REFERENCE_RUN)) {
+	for (const [, leading, last, , word] of plain.matchAll(REFERENCE_RUN)) {
 		const axis = axisOf(word);
 		for (const number of citedIn(leading, last))
 			seen.set(referenceKey(axis, number), { axis, number });

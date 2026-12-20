@@ -50,6 +50,7 @@
 	} from '$lib/constraints';
 	import { createHistory } from '$lib/history';
 	import { MAX_AUTHORS, toIpuz, unchangedSinceImport, type Puzzle } from '$lib/ipuz';
+	import { clueText, sanitizeClueHtml } from '$lib/clueHtml';
 	import { DURATION, fade, flipDuration, fly, pop } from '$lib/motion';
 	import {
 		citedReferences,
@@ -212,11 +213,57 @@
 	const isComposingKey = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229;
 
 	function blurOn(keys: string[]) {
-		return (e: KeyboardEvent & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
+		return (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
 			if (isComposingKey(e) || !keys.includes(e.key)) return;
 			e.preventDefault();
 			e.currentTarget.blur();
 		};
+	}
+
+	function clueHtml(node: HTMLElement, html: string) {
+		const render = (value: string) => {
+			const clean = sanitizeClueHtml(value);
+			if (sanitizeClueHtml(node.innerHTML) !== clean) node.innerHTML = clean;
+		};
+		render(html);
+		return {
+			update(value: string) {
+				if (document.activeElement !== node) render(value);
+			}
+		};
+	}
+
+	function syncClue(id: string, e: Event) {
+		clues[id] = sanitizeClueHtml((e.currentTarget as HTMLElement).innerHTML);
+	}
+
+	function onClueKeydown(id: string, e: KeyboardEvent & { currentTarget: HTMLElement }) {
+		if (isComposingKey(e)) return;
+		if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+			const key = e.key.toLowerCase();
+			if (key === 'b' || key === 'i') {
+				e.preventDefault();
+				if (document.execCommand(key === 'b' ? 'bold' : 'italic')) syncClue(id, e);
+				return;
+			}
+		}
+		if (e.key === 'Enter' || e.key === 'Escape') {
+			e.preventDefault();
+			e.currentTarget.blur();
+		}
+	}
+
+	function onCluePaste(id: string, e: ClipboardEvent & { currentTarget: HTMLElement }) {
+		e.preventDefault();
+		const text = e.clipboardData?.getData('text/plain').replace(/\s+/g, ' ') ?? '';
+		if (text && document.execCommand('insertText', false, text)) syncClue(id, e);
+	}
+
+	function onClueBlur(id: string, e: FocusEvent & { currentTarget: HTMLElement }) {
+		syncClue(id, e);
+		e.currentTarget.innerHTML = clues[id];
+		if (activeClue === id) activeClue = null;
+		commit();
 	}
 
 	function fileName(t: string) {
@@ -284,7 +331,7 @@
 		if (!title.trim())
 			issues.push(`The puzzle has no title. File will be saved as ${fileName('')}.`);
 		const unclued = [...clueLists.across, ...clueLists.down].filter(
-			(c) => !clues[c.id]?.trim()
+			(c) => !clueText(clues[c.id] ?? '').trim()
 		).length;
 		if (unclued) issues.push(`${plural(unclued, 'clue is', 'clues are')} still empty.`);
 		const entries = numbering?.entries ?? [];
@@ -1445,7 +1492,11 @@
 		const action = size && historyAction(e);
 		if (action) {
 			const t = e.target as HTMLElement | null;
-			if ((t instanceof HTMLInputElement && t !== input) || t instanceof HTMLTextAreaElement)
+			if (
+				(t instanceof HTMLInputElement && t !== input) ||
+				t instanceof HTMLTextAreaElement ||
+				(t instanceof HTMLElement && t.isContentEditable)
+			)
 				return;
 			e.preventDefault();
 			if (!painting) (action === 'undo' ? undo : redo)();
@@ -2007,21 +2058,31 @@
 																animate:flip={{ duration: flipDuration() }}
 																in:fade
 															>
-																<label for="clue-{c.id}" class="clue-num">{c.number}</label>
-																<textarea
+																<button
+																	type="button"
+																	class="clue-num"
+																	aria-label="Edit clue {c.number} {heading}"
+																	onclick={() => document.getElementById(`clue-${c.id}`)?.focus()}
+																	>{c.number}</button
+																>
+																<div
 																	id="clue-{c.id}"
-																	rows="1"
-																	value={clues[c.id] ?? ''}
-																	placeholder={cluePlaceholder(c)}
-																	aria-label="{c.number} {heading}, {c.word}"
+																	class="clue-input"
+																	role="textbox"
+																	aria-multiline="false"
+																	tabindex="0"
+																	contenteditable="true"
 																	spellcheck="true"
-																	oninput={(e) => (clues[c.id] = e.currentTarget.value)}
+																	data-placeholder={cluePlaceholder(c)}
+																	data-empty={!clueText(clues[c.id] ?? '').trim() || undefined}
+																	aria-label="{c.number} {heading}, {c.word}"
+																	use:clueHtml={clues[c.id] ?? ''}
+																	oninput={(e) => syncClue(c.id, e)}
 																	onfocus={() => (activeClue = c.id)}
-																	onblur={() => {
-																		if (activeClue === c.id) activeClue = null;
-																		commit();
-																	}}
-																	onkeydown={blurOn(['Enter', 'Escape'])}></textarea>
+																	onblur={(e) => onClueBlur(c.id, e)}
+																	onkeydown={(e) => onClueKeydown(c.id, e)}
+																	onpaste={(e) => onCluePaste(c.id, e)}
+																></div>
 																<span class="answer">{c.word} ({c.word.length})</span>
 															</li>
 														{/each}
@@ -2656,8 +2717,7 @@
 		transition: border-color var(--t-quick) var(--ease-out);
 	}
 	.author-row input::placeholder,
-	.details textarea::placeholder,
-	.clues textarea::placeholder {
+	.details textarea::placeholder {
 		color: var(--on-mat-dim);
 	}
 	.author-row input:hover {
@@ -2730,19 +2790,22 @@
 		border-color: var(--rule);
 	}
 	.clue-num {
+		font: inherit;
 		font-weight: 700;
 		font-size: 0.85rem;
 		font-variant-numeric: tabular-nums;
 		text-align: right;
 		min-width: calc(var(--num-digits, 2) * 1ch);
+		color: inherit;
+		background: none;
+		border: 0;
+		padding: 0;
+		cursor: text;
 	}
-	.clues textarea {
+	.clues .clue-input {
 		min-width: 0;
 		width: 100%;
 		box-sizing: border-box;
-		resize: none;
-		field-sizing: content;
-		font: inherit;
 		font-size: 0.85rem;
 		line-height: 1.35;
 		color: inherit;
@@ -2751,15 +2814,21 @@
 		border-bottom: 1px dashed rgb(255 255 255 / 0.3);
 		border-radius: 0;
 		padding: 0.1rem 0;
-		overflow: hidden;
+		overflow-wrap: anywhere;
+		white-space: normal;
 		transition: border-color var(--t-quick) var(--ease-out);
 	}
-	.clues textarea:hover {
+	.clues .clue-input:hover {
 		border-bottom-color: rgb(255 255 255 / 0.6);
 	}
-	.clues textarea:focus-visible {
+	.clues .clue-input:focus {
 		outline: none;
 		border-bottom: 1px solid var(--rule);
+	}
+	.clues .clue-input[data-empty='true']::before {
+		content: attr(data-placeholder);
+		color: var(--on-mat-dim);
+		pointer-events: none;
 	}
 	.answer {
 		grid-column: 2;
