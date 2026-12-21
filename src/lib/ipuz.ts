@@ -238,6 +238,10 @@ function content(p: Puzzle) {
 const serialise = (fields: Record<string, unknown>) =>
 	Object.fromEntries(TRACKED.map((name) => [name, JSON.stringify(fields[name] ?? null)]));
 
+export function baselineOf(p: Puzzle): Record<string, string> {
+	return serialise(content(p));
+}
+
 const CONTENT = ['title', ...DETAILS, ...GRID, 'clues', REBUS_FIELD];
 
 export function unchangedSinceImport(p: Puzzle): boolean {

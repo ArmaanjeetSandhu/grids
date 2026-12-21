@@ -2,6 +2,7 @@
 	import LegalLinks from '$lib/LegalLinks.svelte';
 	import { MAX_SIZE, MIN_SIZE, type GridMode } from '$lib/crossword';
 	import { parseIpuz, type Puzzle } from '$lib/ipuz';
+	import { fromPuz, isPuz } from '$lib/puz';
 	import { DURATION, fly, slide } from '$lib/motion';
 
 	let {
@@ -42,7 +43,9 @@
 		importError = '';
 		let p: Puzzle;
 		try {
-			p = parseIpuz(await file.text());
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			const puz = isPuz(bytes) || file.name.toLowerCase().endsWith('.puz');
+			p = puz ? fromPuz(bytes) : parseIpuz(new TextDecoder().decode(bytes));
 		} catch (err) {
 			importError =
 				err instanceof SyntaxError
@@ -115,10 +118,8 @@
 				</button>
 			</div>
 			<div class="or" aria-hidden="true">or</div>
-			<button type="button" class="secondary" onclick={() => importInput?.click()}>
-				Import IPUZ
-			</button>
-			<input bind:this={importInput} type="file" accept=".ipuz" hidden onchange={importFile} />
+			<button type="button" class="secondary" onclick={() => importInput?.click()}>Import</button>
+			<input bind:this={importInput} type="file" accept=".ipuz,.puz" hidden onchange={importFile} />
 			{#if importError}
 				<p class="import-error" role="alert" transition:slide>{importError}</p>
 			{/if}

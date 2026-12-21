@@ -19,11 +19,12 @@
 		value,
 		on,
 		title,
-		intro,
+		intro = '',
 		options,
 		note = '',
-		offLabel,
-		offDisabled,
+		offLabel = '',
+		offDisabled = false,
+		plain = false,
 		open,
 		ontoggle,
 		onclose,
@@ -36,18 +37,19 @@
 		value: string;
 		on: boolean;
 		title: string;
-		intro: string;
+		intro?: string;
 		options: MenuOption<K>[];
 		note?: string;
-		offLabel: string;
-		offDisabled: boolean;
+		offLabel?: string;
+		offDisabled?: boolean;
+		plain?: boolean;
 		open: boolean;
 		ontoggle: () => void;
 		onclose: () => void;
 		onchange: (key: K) => void;
-		onoff: () => void;
+		onoff?: () => void;
 		icon: Snippet;
-		glyph: Snippet<[K]>;
+		glyph?: Snippet<[K]>;
 	} = $props();
 
 	let root = $state<HTMLDivElement>();
@@ -72,45 +74,72 @@
 			{@render icon()}
 		</svg>
 		{label}
-		<span class="name swap sized" {@attach smoothWidth}>
-			{#key value}
-				<span in:rise>{value}</span>
-			{/key}
-		</span>
+		{#if value}
+			<span class="name swap sized" {@attach smoothWidth}>
+				{#key value}
+					<span in:rise>{value}</span>
+				{/key}
+			</span>
+		{/if}
 	</button>
 
 	{#if open}
 		<div class="panel" role="group" aria-label={label} in:dropdown out:dropdown={{ duration: 160 }}>
-			<p>{intro}</p>
+			{#if intro}
+				<p>{intro}</p>
+			{/if}
 			{#each options as o (o.key)}
-				<label class="option" class:locked={o.locked} class:unavailable={o.unavailable}>
-					<input
-						type="checkbox"
-						checked={o.checked}
+				{#if plain}
+					<button
+						class="option plain"
+						class:locked={o.locked}
+						class:unavailable={o.unavailable}
 						disabled={o.disabled}
-						onchange={() => onchange(o.key)}
-					/>
-					<svg class="glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-						{@render glyph(o.key)}
-					</svg>
-					<span class="option-text">
-						<span class="option-label">{o.label}</span>
-						{#if o.hint}
-							<span class="option-hint" transition:slide={{ duration: DURATION.quick }}>
-								{o.hint}
-							</span>
+						onclick={() => onchange(o.key)}
+					>
+						<span class="option-text">
+							<span class="option-label">{o.label}</span>
+							{#if o.hint}
+								<span class="option-hint" transition:slide={{ duration: DURATION.quick }}>
+									{o.hint}
+								</span>
+							{/if}
+						</span>
+					</button>
+				{:else}
+					<label class="option" class:locked={o.locked} class:unavailable={o.unavailable}>
+						<input
+							type="checkbox"
+							checked={o.checked}
+							disabled={o.disabled}
+							onchange={() => onchange(o.key)}
+						/>
+						{#if glyph}
+							<svg class="glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								{@render glyph(o.key)}
+							</svg>
 						{/if}
-					</span>
-				</label>
+						<span class="option-text">
+							<span class="option-label">{o.label}</span>
+							{#if o.hint}
+								<span class="option-hint" transition:slide={{ duration: DURATION.quick }}>
+									{o.hint}
+								</span>
+							{/if}
+						</span>
+					</label>
+				{/if}
 			{/each}
 			{#if note}
 				<p class="note" role="status" transition:slide>
 					{note}
 				</p>
 			{/if}
-			<button class="off" disabled={offDisabled} onclick={onoff}>
-				{offLabel}
-			</button>
+			{#if offLabel}
+				<button class="off" disabled={offDisabled} onclick={onoff}>
+					{offLabel}
+				</button>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -211,6 +240,16 @@
 	}
 	.option:hover {
 		background: rgb(255 255 255 / 0.08);
+	}
+	.option.plain {
+		grid-template-columns: 1fr;
+		width: 100%;
+		border: 0;
+		background: none;
+		color: inherit;
+		font-family: inherit;
+		font-size: 0.875rem;
+		text-align: left;
 	}
 	.option.locked,
 	.option.unavailable {

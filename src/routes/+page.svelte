@@ -50,6 +50,7 @@
 	} from '$lib/constraints';
 	import { createHistory } from '$lib/history';
 	import { MAX_AUTHORS, toIpuz, unchangedSinceImport, type Puzzle } from '$lib/ipuz';
+	import { toPuz } from '$lib/puz';
 	import { clueText, sanitizeClueHtml } from '$lib/clueHtml';
 	import { DURATION, fade, flipDuration, fly, pop } from '$lib/motion';
 	import {
@@ -279,7 +280,9 @@
 		commit();
 	}
 
-	function fileName(t: string) {
+	type DownloadFormat = 'ipuz' | 'puz';
+
+	function fileName(t: string, format: DownloadFormat = 'ipuz') {
 		const safe = t
 			// eslint-disable-next-line no-control-regex
 			.replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '')
@@ -287,13 +290,12 @@
 			.replace(/[.\s]+$/, '')
 			.replace(/\s+/g, '_')
 			.toLowerCase();
-		return `${safe || 'crossword'}.ipuz`;
+		return `${safe || 'crossword'}.${format}`;
 	}
 
-	function download() {
-		if (!size) return;
-		const puzzle = toIpuz({
-			...size,
+	function currentPuzzle(): Puzzle {
+		return {
+			...size!,
 			mode,
 			grid,
 			clues,
@@ -303,37 +305,32 @@
 			notes,
 			extra,
 			baseline
-		});
-		const blob = new Blob([JSON.stringify(puzzle, null, 2) + '\n'], {
-			type: 'application/json'
-		});
+		};
+	}
+
+	function download(format: DownloadFormat) {
+		if (!size) return;
+		const puzzle = currentPuzzle();
+		const blob =
+			format === 'puz'
+				? new Blob([toPuz(puzzle) as BlobPart], { type: 'application/octet-stream' })
+				: new Blob([JSON.stringify(toIpuz(puzzle), null, 2) + '\n'], {
+						type: 'application/json'
+					});
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
 		a.href = url;
-		a.download = fileName(title);
+		a.download = fileName(title, format);
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(url), 0);
 	}
 
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-	function downloadIssues(): string[] {
+	function downloadIssues(format: DownloadFormat = 'ipuz'): string[] {
 		if (!size) return [];
 		const issues: string[] = [];
-		if (
-			unchangedSinceImport({
-				...size,
-				mode,
-				grid,
-				clues,
-				title,
-				authors: authorNames(),
-				intro,
-				notes,
-				extra,
-				baseline
-			})
-		)
+		if (unchangedSinceImport(currentPuzzle()))
 			issues.push('Nothing has changed since this puzzle was imported.');
 		if (symmetric === false) issues.push(`The grid breaks its symmetry (${symmetryName}).`);
 		issues.push(...constraintNotes('behind'));
@@ -342,7 +339,7 @@
 		if (vacant)
 			issues.push(`${plural(vacant, 'white square is', 'white squares are')} still empty.`);
 		if (!title.trim())
-			issues.push(`The puzzle has no title. File will be saved as ${fileName('')}.`);
+			issues.push(`The puzzle has no title. File will be saved as ${fileName('', format)}.`);
 		const unclued = [...clueLists.across, ...clueLists.down].filter(
 			(c) => !clueText(clues[c.id] ?? '').trim()
 		).length;
@@ -375,22 +372,54 @@
 			issues.push(
 				`${plural(singleRebus, 'rebus square holds', 'rebus squares hold')} just one letter.`
 			);
+		if (format === 'puz') {
+			const shaded = white.filter(({ key }) => grid[key].shaded).length;
+			if (shaded)
+				issues.push(
+					shaded === 1
+						? 'One shaded square is not supported by PUZ, and will appear as an ordinary white square.'
+						: `${shaded} shaded squares are not supported by PUZ, and will appear as ordinary white squares.`
+				);
+		}
 		return issues;
 	}
 
+	let downloadOpen = $state(false);
+	let downloadFormat = $state<DownloadFormat>('ipuz');
 	let confirmDownloadOpen = $state(false);
 	let confirmDownloadIssues = $state<string[]>([]);
 
-	function requestDownload() {
-		const issues = downloadIssues();
-		if (issues.length === 0) return download();
+	const downloadItems = [
+		{
+			key: 'ipuz' as const,
+			label: 'IPUZ',
+			checked: false,
+			disabled: false,
+			locked: false,
+			hint: 'The editable ipuz format'
+		},
+		{
+			key: 'puz' as const,
+			label: 'PUZ',
+			checked: false,
+			disabled: false,
+			locked: false,
+			hint: 'Across Lite format for solving apps'
+		}
+	];
+
+	function requestDownload(format: DownloadFormat) {
+		downloadOpen = false;
+		downloadFormat = format;
+		const issues = downloadIssues(format);
+		if (issues.length === 0) return download(format);
 		confirmDownloadIssues = issues;
 		confirmDownloadOpen = true;
 	}
 
 	function closeConfirmDownload(confirmed: boolean) {
 		confirmDownloadOpen = false;
-		if (confirmed) download();
+		if (confirmed) download(downloadFormat);
 	}
 
 	let pen = $state<Pen>('white');
@@ -823,6 +852,7 @@
 		hoverKey = null;
 		symmetryOpen = false;
 		constraintsOpen = false;
+		downloadOpen = false;
 		chosenSymmetry = chosenSymmetry.filter((k) => fitsGrid(k, p.rows, p.cols));
 		const hasBlack = Object.values(p.grid).some((s) => s.black);
 		chosenConstraints = chosenConstraints.filter((k) => constraintApplies(k, p.mode, hasBlack));
@@ -1219,7 +1249,6 @@
 		{
 			title: 'Filling in',
 			items: [
-				{ keys: 'A–Z', label: 'Type a letter' },
 				...(bars ? [] : [{ keys: 'Space', label: 'Switch between the letter and block pens' }]),
 				{ keys: 'Backspace', label: 'Clear the square, or step back' },
 				{ keys: 'Delete', label: 'Clear the square or selection' },
@@ -1567,9 +1596,10 @@
 			if (!painting) (action === 'undo' ? undo : redo)();
 			return;
 		}
-		if (e.key === 'Escape' && (symmetryOpen || constraintsOpen)) {
+		if (e.key === 'Escape' && (symmetryOpen || constraintsOpen || downloadOpen)) {
 			symmetryOpen = false;
 			constraintsOpen = false;
+			downloadOpen = false;
 			return;
 		}
 		if (e.key === 'Escape' && (statsOpen || infoOpen)) {
@@ -1670,6 +1700,7 @@
 							ontoggle={() => {
 								symmetryOpen = !symmetryOpen;
 								constraintsOpen = false;
+								downloadOpen = false;
 							}}
 							onclose={() => (symmetryOpen = false)}
 							onchange={toggleSymmetry}
@@ -1715,6 +1746,7 @@
 							ontoggle={() => {
 								constraintsOpen = !constraintsOpen;
 								symmetryOpen = false;
+								downloadOpen = false;
 							}}
 							onclose={() => (constraintsOpen = false)}
 							onchange={toggleConstraint}
@@ -1794,17 +1826,40 @@
 							<span class="chip-label">Stats</span>
 						</button>
 
-						<button
-							class="chip"
-							onmousedown={keepFocus}
-							onclick={requestDownload}
-							title="Download the puzzle as IPUZ"
-						>
-							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-								<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11" />
-							</svg>
-							<span class="chip-label">Download</span>
-						</button>
+						{#if bars}
+							<button
+								class="chip"
+								onmousedown={keepFocus}
+								onclick={() => requestDownload('ipuz')}
+								title="Download the puzzle as IPUZ"
+							>
+								<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+									<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11" />
+								</svg>
+								<span class="chip-label">Download</span>
+							</button>
+						{:else}
+							<OptionMenu
+								label="Download"
+								value=""
+								on={downloadOpen}
+								title="Download the puzzle"
+								options={downloadItems}
+								plain
+								open={downloadOpen}
+								ontoggle={() => {
+									downloadOpen = !downloadOpen;
+									symmetryOpen = false;
+									constraintsOpen = false;
+								}}
+								onclose={() => (downloadOpen = false)}
+								onchange={requestDownload}
+							>
+								{#snippet icon()}
+									<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.5 13.5h11" />
+								{/snippet}
+							</OptionMenu>
+						{/if}
 
 						<button
 							class="chip"

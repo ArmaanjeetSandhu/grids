@@ -55,9 +55,9 @@
 
 	<h2>3. Importing and exporting files</h2>
 	<p>
-		When you import an IPUZ file, your browser reads it locally; the file is not uploaded. When you
-		export, your browser creates the file on your device. What you do with exported files, such as
-		sharing or publishing them, is up to you.
+		When you import an IPUZ or PUZ file, your browser reads it locally; the file is not uploaded.
+		When you export, your browser creates the file on your device. What you do with exported files,
+		such as sharing or publishing them, is up to you.
 	</p>
 
 	<h2>4. Third-party services</h2>
