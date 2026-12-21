@@ -137,6 +137,7 @@
 
 	let statsOpen = $state(false);
 	let statsLengthMode = $state<'squares' | 'letters'>('squares');
+	let infoOpen = $state(false);
 
 	function toggleStats() {
 		if (!statsOpen) {
@@ -144,8 +145,20 @@
 			if (active instanceof HTMLElement && layoutEl?.contains(active)) active.blur();
 			closeEditor();
 			hoverKey = null;
+			infoOpen = false;
 		}
 		statsOpen = !statsOpen;
+	}
+
+	function toggleInfo() {
+		if (!infoOpen) {
+			const active = document.activeElement;
+			if (active instanceof HTMLElement && layoutEl?.contains(active)) active.blur();
+			closeEditor();
+			hoverKey = null;
+			statsOpen = false;
+		}
+		infoOpen = !infoOpen;
 	}
 
 	function toggleClues() {
@@ -1188,6 +1201,58 @@
 				navigator.platform
 		);
 
+	const MOD = isMac ? '⌘' : 'Ctrl';
+
+	const shortcutGroups = $derived([
+		{
+			title: 'Moving around',
+			items: [
+				{ keys: 'Arrow keys', label: 'Move along the current entry' },
+				{ keys: 'Shift + Arrow', label: 'Select squares' },
+				{ keys: 'Home / End', label: 'Jump to the start or end of the entry' },
+				{ keys: 'Shift + Home / End', label: 'Select to the start or end' },
+				{ keys: 'Tab / Shift + Tab', label: 'Next or previous entry' },
+				{ keys: 'Enter', label: 'Switch between across and down' },
+				{ keys: 'Escape', label: 'Leave the square' }
+			]
+		},
+		{
+			title: 'Filling in',
+			items: [
+				{ keys: 'A–Z', label: 'Type a letter' },
+				...(bars ? [] : [{ keys: 'Space', label: 'Switch between the letter and block pens' }]),
+				{ keys: 'Backspace', label: 'Clear the square, or step back' },
+				{ keys: 'Delete', label: 'Clear the square or selection' },
+				{ keys: 'Shift + C', label: 'Circle the square' },
+				{ keys: 'Shift + R', label: 'Mark the square as a rebus' },
+				{ keys: 'Shift + S', label: 'Shade the square' }
+			]
+		},
+		{
+			title: 'Selecting',
+			items: [{ keys: `${MOD} + click`, label: 'Add or remove a square from the selection' }]
+		},
+		{
+			title: 'History',
+			items: [
+				{ keys: `${MOD} + Z`, label: 'Undo' },
+				{ keys: isMac ? '⌘ + Shift + Z' : 'Ctrl + Y', label: 'Redo' }
+			]
+		},
+		{
+			title: 'Clues',
+			items: [
+				{ keys: `${MOD} + B`, label: 'Bold' },
+				{ keys: `${MOD} + I`, label: 'Italic' },
+				{ keys: 'Enter / Escape', label: 'Finish editing a clue' }
+			]
+		},
+		{
+			title: 'Panels and dialogs',
+			items: [{ keys: 'Escape', label: 'Close a panel, dialog or menu' }]
+		}
+	]);
+
 	function toggleSelected(key: string) {
 		if (grid[key].black) return;
 		const base = selection.length > 0 ? selection : caretKey && caretKey !== key ? [caretKey] : [];
@@ -1507,11 +1572,12 @@
 			constraintsOpen = false;
 			return;
 		}
-		if (e.key === 'Escape' && statsOpen) {
+		if (e.key === 'Escape' && (statsOpen || infoOpen)) {
 			statsOpen = false;
+			infoOpen = false;
 			return;
 		}
-		if (size === null || bars || statsOpen || e.code !== 'Space') return;
+		if (size === null || bars || statsOpen || infoOpen || e.code !== 'Space') return;
 		const t = e.target;
 		if (t instanceof Element && t !== input && t.closest(CONTROLS)) return;
 		e.preventDefault();
@@ -1739,6 +1805,20 @@
 							</svg>
 							<span class="chip-label">Download</span>
 						</button>
+
+						<button
+							class="chip"
+							class:on={infoOpen}
+							aria-pressed={infoOpen}
+							onmousedown={keepFocus}
+							onclick={toggleInfo}
+							title={infoOpen ? 'Back to the grid' : 'Keyboard shortcuts'}
+						>
+							<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+								<circle cx="8" cy="8" r="5.5" />
+								<path d="M8 7.2v3.6M8 5.1v.1" />
+							</svg>
+						</button>
 					</div>
 				</div>
 			</header>
@@ -1747,8 +1827,8 @@
 				<div
 					class="layout"
 					class:stacked
-					class:away={statsOpen}
-					inert={statsOpen}
+					class:away={statsOpen || infoOpen}
+					inert={statsOpen || infoOpen}
 					bind:this={layoutEl}
 					bind:clientWidth={layoutW}
 					bind:clientHeight={layoutH}
@@ -2124,6 +2204,27 @@
 						</div>
 					</div>
 				{/if}
+				{#if infoOpen}
+					<div class="stats-view" transition:fly={{ y: 16, duration: DURATION.slow }}>
+						<div class="info-sheet" style:width="{statsW}px" style:height="{layoutH}px">
+							<div class="shortcuts">
+								{#each shortcutGroups as group (group.title)}
+									<section>
+										<h3>{group.title}</h3>
+										<dl>
+											{#each group.items as item (item.keys)}
+												<div>
+													<dt><kbd>{item.keys}</kbd></dt>
+													<dd>{item.label}</dd>
+												</div>
+											{/each}
+										</dl>
+									</section>
+								{/each}
+							</div>
+						</div>
+					</div>
+				{/if}
 			</div>
 
 			{#if stats}
@@ -2328,6 +2429,61 @@
 	.issues {
 		margin: 0.4rem 0 0;
 		padding-left: 1.25rem;
+	}
+
+	.info-sheet {
+		box-sizing: border-box;
+		max-width: 100%;
+		max-height: 100%;
+		overflow-y: auto;
+		padding-right: 0.5rem;
+		transform: translateX(1.3rem);
+	}
+	.shortcuts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		gap: 1.5rem 2.5rem;
+		align-content: start;
+	}
+	.shortcuts h3 {
+		margin: 0 0 0.4rem;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--on-mat);
+	}
+	.shortcuts dl {
+		margin: 0;
+		display: grid;
+		grid-template-columns: minmax(9rem, max-content) 1fr;
+		column-gap: 0.75rem;
+		row-gap: 0.45rem;
+		align-items: baseline;
+	}
+	.shortcuts dl > div {
+		display: contents;
+	}
+	.shortcuts dt,
+	.shortcuts dd {
+		margin: 0;
+	}
+	.shortcuts dd {
+		font-size: 0.9rem;
+		color: var(--on-mat-dim);
+	}
+	.shortcuts kbd {
+		display: inline-block;
+		padding: 0.1rem 0.4rem;
+		border: 1px solid rgb(255 255 255 / 0.25);
+		border-bottom-width: 2px;
+		border-radius: 4px;
+		background: rgb(0 0 0 / 0.18);
+		color: var(--on-mat);
+		font: inherit;
+		font-size: 0.78rem;
+		font-weight: 600;
+		white-space: nowrap;
 	}
 
 	.main {
@@ -2750,6 +2906,29 @@
 	}
 	.details textarea {
 		min-height: 4.2em;
+		min-width: 0;
+		width: 100%;
+		box-sizing: border-box;
+		resize: none;
+		field-sizing: content;
+		font: inherit;
+		font-size: 0.85rem;
+		line-height: 1.35;
+		color: inherit;
+		background: transparent;
+		border: 0;
+		border-bottom: 1px dashed rgb(255 255 255 / 0.3);
+		border-radius: 0;
+		padding: 0.1rem 0;
+		overflow: hidden;
+		transition: border-color var(--t-quick) var(--ease-out);
+	}
+	.details textarea:hover {
+		border-bottom-color: rgb(255 255 255 / 0.6);
+	}
+	.details textarea:focus-visible {
+		outline: none;
+		border-bottom: 1px solid var(--rule);
 	}
 	.clues h2 {
 		position: sticky;
