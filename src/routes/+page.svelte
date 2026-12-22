@@ -212,14 +212,14 @@
 	async function addAuthor() {
 		if (authors.length >= MAX_AUTHORS) return;
 		authors = [...authors, { id: authorId(), name: '' }];
-		commit();
+		commit('details');
 		await tick();
 		document.getElementById(`puzzle-author-${authors.length - 1}`)?.focus();
 	}
 
 	async function removeAuthor(i: number) {
 		authors = authors.filter((_, j) => j !== i);
-		commit();
+		commit('details');
 		await tick();
 		document.getElementById(`puzzle-author-${Math.min(i, authors.length - 1)}`)?.focus();
 	}
@@ -277,7 +277,7 @@
 		syncClue(id, e);
 		e.currentTarget.innerHTML = clues[id];
 		if (activeClue === id) activeClue = null;
-		commit();
+		commit('clues');
 	}
 
 	type DownloadFormat = 'ipuz' | 'puz';
@@ -507,6 +507,16 @@
 		if (puzzle) load(puzzle);
 		settingsRestored = true;
 		delete document.documentElement.dataset.restoring;
+		const onVisibility = () => {
+			if (document.visibilityState === 'hidden') flushPuzzle();
+		};
+		window.addEventListener('pagehide', flushPuzzle);
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => {
+			window.removeEventListener('pagehide', flushPuzzle);
+			document.removeEventListener('visibilitychange', onVisibility);
+			flushPuzzle();
+		};
 	});
 
 	$effect(() => {
@@ -521,22 +531,46 @@
 		});
 	});
 
+	// localStorage writes are synchronous, so coalesce the stream of changes from
+	// painting and typing into occasional writes instead of one per mutation.
+	let pendingPuzzle: { puzzle: Puzzle | null } | null = null;
+	let puzzleTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function flushPuzzle() {
+		if (puzzleTimer !== undefined) {
+			clearTimeout(puzzleTimer);
+			puzzleTimer = undefined;
+		}
+		if (!pendingPuzzle) return;
+		const { puzzle } = pendingPuzzle;
+		pendingPuzzle = null;
+		if (puzzle) savePuzzle(puzzle);
+		else clearPuzzle();
+	}
+
+	function queuePuzzle(puzzle: Puzzle | null) {
+		pendingPuzzle = { puzzle };
+		puzzleTimer ??= setTimeout(flushPuzzle, 300);
+	}
+
 	$effect(() => {
 		if (!settingsRestored) return;
-		if (size)
-			savePuzzle({
-				...size,
-				mode,
-				grid,
-				clues,
-				title,
-				authors: authorNames(),
-				intro,
-				notes,
-				extra,
-				baseline
-			});
-		else clearPuzzle();
+		queuePuzzle(
+			size
+				? {
+						...size,
+						mode,
+						grid,
+						clues,
+						title,
+						authors: authorNames(),
+						intro,
+						notes,
+						extra,
+						baseline
+					}
+				: null
+		);
 	});
 
 	const offeredConstraints = $derived(
@@ -921,8 +955,12 @@
 		for (const h of Object.values(histories)) h.reset();
 	}
 
-	function commit() {
+	function commit(area?: HistoryArea) {
 		if (!size) return;
+		if (area) {
+			histories[area].commit();
+			return;
+		}
 		for (const h of Object.values(histories)) h.commit();
 	}
 
@@ -1146,13 +1184,13 @@
 			}
 		}
 
-		commit();
+		commit('grid');
 		grid = next;
 		editing = null;
 		selection = [];
 		hoverKey = null;
 		lastArea = 'grid';
-		commit();
+		commit('grid');
 	}
 
 	function paint(key: string) {
@@ -1535,7 +1573,7 @@
 			e.preventDefault();
 			typeLetter(e.key);
 		}
-		commit();
+		commit('grid');
 	}
 
 	let composing = false;
@@ -1543,7 +1581,7 @@
 	function consumeTyped(el: HTMLInputElement) {
 		for (const ch of el.value) if (typeable(ch)) typeLetter(ch);
 		el.value = '';
-		commit();
+		commit('grid');
 	}
 
 	function onInput(e: Event) {
@@ -1557,7 +1595,7 @@
 	}
 
 	function onWindowPointerUp() {
-		if (painting) commit();
+		if (painting) commit('grid');
 		painting = false;
 		barStroke = null;
 		selectStroke = null;
@@ -2105,7 +2143,7 @@
 											autocomplete="off"
 											spellcheck="true"
 											bind:value={title}
-											onblur={commit}
+											onblur={() => commit('details')}
 											onkeydown={blurOn(['Enter', 'Escape'])}
 										/>
 									</div>
@@ -2132,7 +2170,7 @@
 																autocomplete="off"
 																spellcheck="false"
 																bind:value={author.name}
-																onblur={commit}
+																onblur={() => commit('details')}
 																onkeydown={blurOn(['Enter', 'Escape'])}
 															/>
 															{#if i > 0}
@@ -2164,7 +2202,7 @@
 													placeholder="Shown to solvers before they start: a theme description, special instructions, an explanation of how the puzzle works, or anything else that helps them get going."
 													spellcheck="true"
 													bind:value={intro}
-													onblur={commit}
+													onblur={() => commit('details')}
 													onkeydown={blurOn(['Escape'])}></textarea>
 											</label>
 											<label class="detail">
@@ -2174,7 +2212,7 @@
 													placeholder="Free-form notes about the puzzle: constructor comments, background information, dedications, errata, or other details."
 													spellcheck="true"
 													bind:value={notes}
-													onblur={commit}
+													onblur={() => commit('details')}
 													onkeydown={blurOn(['Escape'])}></textarea>
 											</label>
 										</section>
