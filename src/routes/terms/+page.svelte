@@ -5,7 +5,7 @@
 	const REPO = 'https://github.com/ArmaanjeetSandhu/grids';
 </script>
 
-<LegalPage title="Terms of Service" updated="October 15, 2026" current="terms">
+<LegalPage title="Terms of Service" updated="December 22, 2026" current="terms">
 	<p>
 		These Terms of Service ("Terms") govern your use of Grids, a free, browser-based tool for
 		building crossword grids (the "Service"), made by Armaanjeet Singh Sandhu (the "developer"). By
@@ -15,8 +15,8 @@
 	<h2>1. The Service</h2>
 	<p>
 		Grids lets you lay out crossword grids, fill in entries and clues, and import and export puzzles
-		in the IPUZ format. It is free to use and requires no account. Everything runs in your browser;
-		there is no Grids server that receives or processes your puzzles.
+		in the IPUZ and PUZ formats. It is free to use and requires no account. Everything runs in your
+		browser; there is no Grids server that receives or processes your puzzles.
 	</p>
 
 	<h2>2. Your puzzles</h2>
@@ -33,7 +33,7 @@
 		<li>
 			<strong>Keep your own backups.</strong> Clearing your browser data, using a private window, switching
 			browsers or devices, or starting a new grid can permanently remove a saved puzzle. Export anything
-			you want to keep as an IPUZ file.
+			you want to keep as an IPUZ or PUZ file.
 		</li>
 	</ul>
 
@@ -79,8 +79,8 @@
 		The Service is provided "as is" and "as available", without warranties of any kind, express or
 		implied, including warranties of merchantability, fitness for a particular purpose,
 		non-infringement, accuracy, or that the Service will be uninterrupted, error-free or free of
-		data loss. Features such as grid validation, symmetry checks and IPUZ import and export are
-		aids, not guarantees; check your puzzle before you publish or submit it.
+		data loss. Features such as grid validation, symmetry checks and IPUZ and PUZ import and export
+		are aids, not guarantees; check your puzzle before you publish or submit it.
 	</p>
 
 	<h2>7. Limitation of liability</h2>

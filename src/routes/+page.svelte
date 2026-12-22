@@ -25,6 +25,7 @@
 		step,
 		transposeEntryId,
 		transposeGrid,
+		transposeInvariant,
 		transposeKey,
 		upperChar,
 		upperValue,
@@ -134,6 +135,10 @@
 						}, 0)
 					: e.keys.length
 		}))
+	);
+
+	const lengthModesDiffer = $derived(
+		cells.some(({ key }) => [...(grid[key]?.letter ?? '')].length > 1)
 	);
 
 	let statsOpen = $state(false);
@@ -444,6 +449,9 @@
 	);
 
 	const diagonalObeyed = $derived(symmetric === true && activeSymmetry.includes('diagonal'));
+	const transposeRedundant = $derived(
+		size !== null && transposeInvariant(grid, size.rows, size.cols)
+	);
 
 	const gridEmpty = $derived(
 		size !== null &&
@@ -557,7 +565,7 @@
 		if (!settingsRestored) return;
 		queuePuzzle(
 			size
-				? {
+				? ($state.snapshot({
 						...size,
 						mode,
 						grid,
@@ -568,7 +576,7 @@
 						notes,
 						extra,
 						baseline
-					}
+					}) as Puzzle)
 				: null
 		);
 	});
@@ -1834,7 +1842,7 @@
 							</button>
 						{/if}
 
-						{#if !diagonalObeyed && !gridEmpty}
+						{#if !diagonalObeyed && !gridEmpty && !transposeRedundant}
 							<button
 								class="chip"
 								onmousedown={keepFocus}
@@ -2273,27 +2281,29 @@
 					<div class="stats-view" transition:fly={{ y: 16, duration: DURATION.slow }}>
 						<div class="stats-sheet" style:width="{statsW}px" style:height="{layoutH}px">
 							<LengthHistogram entries={entryLengths} />
-							<div class="stats-toolbar">
-								<span class="stats-toolbar-label">Count by</span>
-								<div class="segmented" role="group" aria-label="Entry length counted by">
-									<button
-										type="button"
-										class:active={statsLengthMode === 'squares'}
-										aria-pressed={statsLengthMode === 'squares'}
-										onclick={() => (statsLengthMode = 'squares')}
-									>
-										Squares
-									</button>
-									<button
-										type="button"
-										class:active={statsLengthMode === 'letters'}
-										aria-pressed={statsLengthMode === 'letters'}
-										onclick={() => (statsLengthMode = 'letters')}
-									>
-										Letters
-									</button>
+							{#if lengthModesDiffer}
+								<div class="stats-toolbar">
+									<span class="stats-toolbar-label">Count by</span>
+									<div class="segmented" role="group" aria-label="Entry length counted by">
+										<button
+											type="button"
+											class:active={statsLengthMode === 'squares'}
+											aria-pressed={statsLengthMode === 'squares'}
+											onclick={() => (statsLengthMode = 'squares')}
+										>
+											Squares
+										</button>
+										<button
+											type="button"
+											class:active={statsLengthMode === 'letters'}
+											aria-pressed={statsLengthMode === 'letters'}
+											onclick={() => (statsLengthMode = 'letters')}
+										>
+											Letters
+										</button>
+									</div>
 								</div>
-							</div>
+							{/if}
 						</div>
 					</div>
 				{/if}

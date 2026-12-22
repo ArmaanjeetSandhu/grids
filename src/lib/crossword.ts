@@ -84,6 +84,23 @@ export function transposeGrid(grid: Grid, rows: number, cols: number): Grid {
 	return flipped;
 }
 
+const matchesTranspose = (a: Square, b: Square): boolean =>
+	a.black === b.black &&
+	a.letter === b.letter &&
+	a.barRight === b.barBottom &&
+	a.barBottom === b.barRight &&
+	a.circled === b.circled &&
+	a.rebus === b.rebus &&
+	a.shaded === b.shaded;
+
+export function transposeInvariant(grid: Grid, rows: number, cols: number): boolean {
+	if (rows !== cols) return false;
+	for (let r = 0; r < rows; r++)
+		for (let c = 0; c < cols; c++)
+			if (!matchesTranspose(grid[keyOf(r, c)], grid[keyOf(c, r)])) return false;
+	return true;
+}
+
 export const barField = (axis: Axis): 'barRight' | 'barBottom' =>
 	axis === 'across' ? 'barRight' : 'barBottom';
 

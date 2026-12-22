@@ -5,7 +5,7 @@
 	const REPO = 'https://github.com/ArmaanjeetSandhu/grids';
 </script>
 
-<LegalPage title="Privacy Policy" updated="October 15, 2026" current="privacy">
+<LegalPage title="Privacy Policy" updated="December 22, 2026" current="privacy">
 	<p>
 		This Privacy Policy explains how Grids, a free, browser-based tool for building crossword grids
 		(the "Service"), handles information. Grids is made by Armaanjeet Singh Sandhu (the
@@ -56,8 +56,8 @@
 	<h2>3. Importing and exporting files</h2>
 	<p>
 		When you import an IPUZ or PUZ file, your browser reads it locally; the file is not uploaded.
-		When you export, your browser creates the file on your device. What you do with exported files,
-		such as sharing or publishing them, is up to you.
+		When you export an IPUZ or PUZ file, your browser creates it on your device. What you do with
+		exported files, such as sharing or publishing them, is up to you.
 	</p>
 
 	<h2>4. Third-party services</h2>
