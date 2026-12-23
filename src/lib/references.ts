@@ -1,5 +1,5 @@
 import { entryId, transposeEntryId, type Axis, type Entry, type Numbering } from './crossword';
-import { clueText } from './clueHtml';
+import { clueSourceMap, clueText } from './clueHtml';
 
 export interface Reference {
 	axis: Axis;
@@ -27,7 +27,7 @@ const REFERENCE_RUN = new RegExp(
 	'gi'
 );
 
-const DIGITS = /\d+/g;
+const digitRuns = (value: string) => [...value.matchAll(/\d+/g)];
 
 const matchCase = (word: string, model: string) => {
 	if (model === model.toUpperCase()) return word.toUpperCase();
@@ -40,7 +40,7 @@ export const titled = (axis: Axis) => (axis === 'across' ? 'Across' : 'Down');
 const axisOf = (word: string): Axis => (word.toLowerCase() === 'across' ? 'across' : 'down');
 
 const citedIn = (leading: string, last: string) => [
-	...[...leading.matchAll(DIGITS)].map((m) => Number(m[0])),
+	...digitRuns(leading).map((m) => Number(m[0])),
 	Number(last)
 ];
 
@@ -55,23 +55,64 @@ export function citedReferences(text: string): Reference[] {
 	return [...seen.values()];
 }
 
+interface Edit {
+	start: number;
+	end: number;
+	replacement: string;
+}
+
+function spanEdits(source: number[], from: number, to: number, replacement: string): Edit[] {
+	const edits: Edit[] = [];
+	let next = 0;
+	for (const at of source.slice(from, to)) {
+		edits.push({ start: at, end: at + 1, replacement: replacement[next] ?? '' });
+		next++;
+	}
+	if (next < replacement.length) {
+		const at = source[to - 1] + 1;
+		edits.push({ start: at, end: at, replacement: replacement.slice(next) });
+	}
+	return edits;
+}
+
+function applyEdits(text: string, edits: Edit[]): string {
+	for (const edit of edits.sort((a, b) => b.start - a.start || b.end - a.end))
+		text = text.slice(0, edit.start) + edit.replacement + text.slice(edit.end);
+	return text;
+}
+
 export function rewriteReferences(text: string, map: ReferenceMap): string {
-	return text.replace(
-		REFERENCE_RUN,
-		(run: string, leading: string, last: string, gap: string, word: string) => {
-			const axis = axisOf(word);
-			const found = citedIn(leading, last).map((n) => map.get(referenceKey(axis, n)));
-			if (found.includes(undefined)) return run;
+	const { text: plain, source } = clueSourceMap(text);
+	const edits: Edit[] = [];
+	for (const match of plain.matchAll(REFERENCE_RUN)) {
+		const [, leading, last, gap, word] = match;
+		const axis = axisOf(word);
+		const found = citedIn(leading, last).map((n) => map.get(referenceKey(axis, n)));
+		if (found.includes(undefined)) continue;
 
-			const moved = found as Reference[];
-			const landing = moved.at(-1)!.axis;
-			if (moved.some((r) => r.axis !== landing)) return run;
+		const moved = found as Reference[];
+		const landing = moved.at(-1)!.axis;
+		if (moved.some((r) => r.axis !== landing)) continue;
 
-			const numbers = moved.map((r) => String(r.number));
-			const head = leading.replace(DIGITS, () => numbers.shift()!);
-			return `${head}${numbers[0]}${gap}${matchCase(titled(landing), word)}`;
-		}
-	);
+		const numbers = moved.map((r) => String(r.number));
+		const at = match.index ?? 0;
+		for (const digits of digitRuns(leading))
+			edits.push(
+				...spanEdits(
+					source,
+					at + digits.index!,
+					at + digits.index! + digits[0].length,
+					numbers.shift()!
+				)
+			);
+		const lastStart = at + leading.length;
+		edits.push(...spanEdits(source, lastStart, lastStart + last.length, numbers.shift()!));
+		const wordStart = lastStart + last.length + gap.length;
+		edits.push(
+			...spanEdits(source, wordStart, wordStart + word.length, matchCase(titled(landing), word))
+		);
+	}
+	return applyEdits(text, edits);
 }
 
 export function linkedEntries(

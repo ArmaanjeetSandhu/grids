@@ -5,9 +5,10 @@ const tidy = (html: string): string => {
 	let current = html.replace(/\s+/g, ' ');
 	for (;;) {
 		const next = current
-			.replace(/<([bi])>\s*<\/\1>/g, '')
-			.replace(/<([bi])>\s+/g, '<$1>')
-			.replace(/ <\/([bi])>/g, '</$1>');
+			.replace(/<([bi])>(\s*)<\/\1>/g, (_, _tag: string, space: string) => space)
+			.replace(/<([bi])>\s+/g, ' <$1>')
+			.replace(/ <\/([bi])>/g, '</$1> ')
+			.replace(/\s+/g, ' ');
 		if (next === current) return current.trim();
 		current = next;
 	}
@@ -62,18 +63,23 @@ function textWalk(node: Node): string {
 	return out;
 }
 
+const NAMED_ENTITIES: Record<string, string> = {
+	amp: '&',
+	lt: '<',
+	gt: '>',
+	quot: '"',
+	apos: "'",
+	nbsp: ' '
+};
+
+const ENTITY_RUN = /&(?:#[xX]([0-9a-fA-F]+)|#(\d+)|(amp|lt|gt|quot|apos|nbsp));/g;
+
 const decodeEntities = (text: string) =>
-	text
-		.replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
-			String.fromCodePoint(Number.parseInt(hex, 16))
-		)
-		.replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-		.replaceAll('&lt;', '<')
-		.replaceAll('&gt;', '>')
-		.replaceAll('&quot;', '"')
-		.replaceAll('&apos;', "'")
-		.replaceAll('&nbsp;', ' ')
-		.replaceAll('&amp;', '&');
+	text.replace(ENTITY_RUN, (match, hex: string, dec: string, name: string) => {
+		if (name) return NAMED_ENTITIES[name];
+		const code = hex ? Number.parseInt(hex, 16) : Number.parseInt(dec, 10);
+		return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+	});
 
 const isLetterChar = (ch: string) => (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
 const isDigitChar = (ch: string) => ch >= '0' && ch <= '9';
@@ -160,6 +166,88 @@ export function sanitizeClueHtml(input: unknown): string {
 	if (typeof DOMParser === 'undefined') return sanitizeFallback(input);
 	const doc = new DOMParser().parseFromString(input, 'text/html');
 	return tidy(walk(doc.body, false, false));
+}
+
+export function clueHtmlFromText(input: unknown): string {
+	if (typeof input !== 'string') return '';
+	return tidy(escapeText(input));
+}
+
+export interface ClueSource {
+	text: string;
+	source: number[];
+}
+
+const ENTITY = /^&(?:#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/i;
+
+function entityAt(raw: string, at: number): { value: string; length: number } | null {
+	const match = ENTITY.exec(raw.slice(at));
+	if (!match) return null;
+	const body = match[0].slice(1, -1);
+	if (body.startsWith('#')) {
+		const code =
+			body[1].toLowerCase() === 'x'
+				? Number.parseInt(body.slice(2), 16)
+				: Number.parseInt(body.slice(1), 10);
+		return Number.isFinite(code)
+			? { value: String.fromCodePoint(code), length: match[0].length }
+			: null;
+	}
+	const value = NAMED_ENTITIES[body.toLowerCase()];
+	return value === undefined ? null : { value, length: match[0].length };
+}
+
+export function clueSourceMap(input: unknown): ClueSource {
+	if (typeof input !== 'string') return { text: '', source: [] };
+	const chars: { char: string; at: number }[] = [];
+	const appendText = (start: number, end: number) => {
+		let j = start;
+		while (j < end) {
+			if (input[j] === '&') {
+				const entity = entityAt(input, j);
+				if (entity && j + entity.length <= end) {
+					chars.push({ char: entity.value, at: j });
+					j += entity.length;
+					continue;
+				}
+			}
+			chars.push({ char: input[j], at: j });
+			j++;
+		}
+	};
+	let i = 0;
+	while (i < input.length) {
+		const lt = input.indexOf('<', i);
+		if (lt < 0) {
+			appendText(i, input.length);
+			break;
+		}
+		if (lt > i) appendText(i, lt);
+		const found = tagAt(input, lt);
+		if (!found) {
+			chars.push({ char: '<', at: lt });
+			i = lt + 1;
+			continue;
+		}
+		i = found.end;
+		if (found.name === 'br' || found.name === 'div' || found.name === 'p' || found.name === 'li')
+			chars.push({ char: ' ', at: lt });
+	}
+	const text: string[] = [];
+	const source: number[] = [];
+	const push = (value: string, at: number) => {
+		for (const unit of value.split('')) {
+			text.push(unit);
+			source.push(at);
+		}
+	};
+	for (const { char, at } of chars) {
+		if (/\s/.test(char)) {
+			if (text.at(-1) === ' ') continue;
+			push(' ', at);
+		} else push(char, at);
+	}
+	return { text: text.join(''), source };
 }
 
 export function clueText(input: unknown): string {

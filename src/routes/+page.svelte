@@ -51,7 +51,7 @@
 	} from '$lib/constraints';
 	import { createHistory } from '$lib/history';
 	import { MAX_AUTHORS, toIpuz, unchangedSinceImport, type Puzzle } from '$lib/ipuz';
-	import { toPuz } from '$lib/puz';
+	import { hasNonLatin1Text, toPuz } from '$lib/puz';
 	import { clueText, sanitizeClueHtml } from '$lib/clueHtml';
 	import { DURATION, fade, flipDuration, fly, pop } from '$lib/motion';
 	import {
@@ -385,6 +385,8 @@
 						? 'One shaded square is not supported by PUZ, and will appear as an ordinary white square.'
 						: `${shaded} shaded squares are not supported by PUZ, and will appear as ordinary white squares.`
 				);
+			if (hasNonLatin1Text(currentPuzzle()))
+				issues.push('Some text uses characters PUZ can’t store, and will appear as “?”.');
 		}
 		return issues;
 	}
@@ -450,23 +452,9 @@
 
 	const diagonalObeyed = $derived(symmetric === true && activeSymmetry.includes('diagonal'));
 	const transposeRedundant = $derived(
-		size !== null && transposeInvariant(grid, size.rows, size.cols)
-	);
-
-	const gridEmpty = $derived(
 		size !== null &&
-			cells.every(({ key }) => {
-				const sq = grid[key];
-				return (
-					!sq.black &&
-					!sq.letter &&
-					!sq.barRight &&
-					!sq.barBottom &&
-					!sq.circled &&
-					!sq.rebus &&
-					!sq.shaded
-				);
-			})
+			!Object.values(clues).some((text) => clueText(text).trim() !== '') &&
+			transposeInvariant(grid, size.rows, size.cols)
 	);
 
 	function toggleSymmetry(key: SymmetryKey) {
@@ -478,22 +466,22 @@
 	}
 
 	function symmetryHint(option: SymmetryOption) {
-		if (!option.available) return 'Square grids only';
 		if (!option.impliedBy) return '';
 		const names = option.impliedBy.map((k) => symmetry.find((s) => s.key === k)?.short ?? k);
 		return `Implied by ${names.join(' + ')}`;
 	}
 
 	const symmetryItems = $derived(
-		symmetry.map((s) => ({
-			key: s.key,
-			label: s.label,
-			checked: s.checked,
-			disabled: !s.available || s.impliedBy !== null,
-			locked: s.impliedBy !== null,
-			unavailable: !s.available,
-			hint: symmetryHint(s)
-		}))
+		symmetry
+			.filter((s) => s.available)
+			.map((s) => ({
+				key: s.key,
+				label: s.label,
+				checked: s.checked,
+				disabled: s.impliedBy !== null,
+				locked: s.impliedBy !== null,
+				hint: symmetryHint(s)
+			}))
 	);
 
 	let chosenConstraints = $state<ConstraintKey[]>([]);
@@ -798,8 +786,6 @@
 		}
 	});
 	let layoutEl = $state<HTMLDivElement>();
-	let layoutW = $state(0);
-	let layoutH = $state(0);
 	$effect(() => {
 		void dpr;
 		const els = [layoutEl, sheet].filter((e): e is HTMLDivElement => !!e);
@@ -826,14 +812,6 @@
 		const left = stageH - 2 * STACK_PAD.y - GUTTER.y - size.rows * cell - STACK_GAP;
 		return Math.max(STACK_PANEL_MIN, Math.floor(left));
 	});
-	const statsW = $derived.by(() => {
-		if (!size) return Math.max(0, stageW - 48);
-		if (showClues && layoutW > 0) return layoutW;
-		const gridW = GUTTER.x + size.cols * cell;
-		const expanded = stacked ? Math.max(gridW, panelW) : gridW + PANEL_GAP + sidePanelW;
-		return Math.min(expanded, Math.max(0, stageW - 48));
-	});
-
 	const multi = $derived(selection.length > 0);
 	const selectedSet = $derived(new Set(selection));
 	const runSet = $derived(new Set(multi ? [] : (editing?.keys ?? [])));
@@ -1842,7 +1820,7 @@
 							</button>
 						{/if}
 
-						{#if !diagonalObeyed && !gridEmpty && !transposeRedundant}
+						{#if !diagonalObeyed && !transposeRedundant}
 							<button
 								class="chip"
 								onmousedown={keepFocus}
@@ -1931,8 +1909,6 @@
 					class:away={statsOpen || infoOpen}
 					inert={statsOpen || infoOpen}
 					bind:this={layoutEl}
-					bind:clientWidth={layoutW}
-					bind:clientHeight={layoutH}
 				>
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div
@@ -2279,7 +2255,7 @@
 				</div>
 				{#if statsOpen}
 					<div class="stats-view" transition:fly={{ y: 16, duration: DURATION.slow }}>
-						<div class="stats-sheet" style:width="{statsW}px" style:height="{layoutH}px">
+						<div class="stats-sheet">
 							<LengthHistogram entries={entryLengths} />
 							{#if lengthModesDiffer}
 								<div class="stats-toolbar">
@@ -2309,7 +2285,7 @@
 				{/if}
 				{#if infoOpen}
 					<div class="stats-view" transition:fly={{ y: 16, duration: DURATION.slow }}>
-						<div class="info-sheet" style:width="{statsW}px" style:height="{layoutH}px">
+						<div class="info-sheet">
 							<div class="shortcuts">
 								{#each shortcutGroups as group (group.title)}
 									<section>
@@ -2536,6 +2512,8 @@
 
 	.info-sheet {
 		box-sizing: border-box;
+		width: 100%;
+		height: 100%;
 		max-width: 100%;
 		max-height: 100%;
 		overflow-y: auto;
@@ -2678,10 +2656,12 @@
 		inset: 0;
 		display: grid;
 		place-items: center;
-		padding: 24px;
+		padding: 24px 80px;
 		box-sizing: border-box;
 	}
 	.stats-sheet {
+		width: 100%;
+		height: 100%;
 		max-width: 100%;
 		max-height: 100%;
 		display: flex;
@@ -2825,6 +2805,9 @@
 		opacity: 0;
 		transform: translateX(-18px);
 		pointer-events: none;
+	}
+	.clue-pane.stacked .clue-sheet-wrap {
+		max-width: none;
 	}
 
 	.clue-sheet {

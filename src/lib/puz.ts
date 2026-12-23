@@ -10,7 +10,7 @@ import {
 	wallsOf,
 	type Grid
 } from './crossword';
-import { clueText, sanitizeClueHtml } from './clueHtml';
+import { clueHtmlFromText, clueText } from './clueHtml';
 import { baselineOf, joinAuthors, splitAuthors, type Puzzle } from './ipuz';
 
 const MAGIC = 'ACROSS&DOWN';
@@ -64,6 +64,22 @@ function latin1(text: string): Uint8Array {
 		bytes.push(code <= 0xff ? code : 0x3f);
 	}
 	return Uint8Array.from(bytes);
+}
+
+function encodable(text: string): boolean {
+	return [...text].every((ch) => (ch.codePointAt(0) ?? 0) <= 0xff);
+}
+
+export function hasNonLatin1Text(p: Puzzle): boolean {
+	const lossy = (value: string, forGrid = false) => !encodable(cleanText(value, forGrid));
+	if (lossy(p.title) || lossy(joinAuthors(p.authors)) || lossy(p.notes)) return true;
+	const copyright = typeof p.extra.copyright === 'string' ? p.extra.copyright : '';
+	if (lossy(clueText(copyright))) return true;
+	const { entries } = numberEntries(p.rows, p.cols, wallsOf(p.grid));
+	if (entries.some((entry) => lossy(clueText(p.clues[entryId(entry)] ?? '')))) return true;
+	return Object.values(p.grid).some(
+		(square) => !square.black && lossy(square.letter.toUpperCase(), true)
+	);
 }
 
 function ascii(text: string): Uint8Array {
@@ -160,7 +176,8 @@ export function toPuz(p: Puzzle): Uint8Array {
 					rebusAnswers.push(answer);
 				}
 				rebusGrid[index] = key + 1;
-				solutionChars.push(firstChar(answer));
+				const first = firstChar(answer);
+				solutionChars.push(first === BLACK || first === BLACK_ALT ? '?' : first);
 			} else {
 				solutionChars.push(answer || BLANK);
 			}
@@ -246,26 +263,31 @@ function plain(bytes: Uint8Array): string {
 	return [...bytes].map((byte) => String.fromCodePoint(byte)).join('');
 }
 
-function decode(bytes: Uint8Array): string {
+function decode(bytes: Uint8Array, utf8 = false): string {
 	try {
-		return new TextDecoder('windows-1252').decode(bytes);
+		return new TextDecoder(utf8 ? 'utf-8' : 'windows-1252').decode(bytes);
 	} catch {
 		return plain(bytes);
 	}
 }
 
-function readString(bytes: Uint8Array, start: number): [value: string, next: number] {
+function readString(bytes: Uint8Array, start: number, utf8 = false): [value: string, next: number] {
 	let end = start;
 	while (end < bytes.length && bytes[end] !== 0) end++;
 	if (end >= bytes.length) throw new Error('The puzzle file is incomplete.');
-	return [decode(bytes.subarray(start, end)), end + 1];
+	return [decode(bytes.subarray(start, end), utf8), end + 1];
 }
 
-function readStrings(bytes: Uint8Array, start: number, count: number): [string[], number] {
+function readStrings(
+	bytes: Uint8Array,
+	start: number,
+	count: number,
+	utf8 = false
+): [string[], number] {
 	const values: string[] = [];
 	let at = start;
 	for (let i = 0; i < count; i++) {
-		const [value, next] = readString(bytes, at);
+		const [value, next] = readString(bytes, at, utf8);
 		values.push(value);
 		at = next;
 	}
@@ -315,17 +337,19 @@ export function fromPuz(bytes: Uint8Array): Puzzle {
 	const cells = rows * cols;
 	if (bytes.length < HEADER_SIZE + cells * 2) throw new Error('The puzzle file is incomplete.');
 
+	const utf8 = bytes[24] === 0x32;
+
 	const solution = decode(bytes.subarray(HEADER_SIZE, HEADER_SIZE + cells));
 	const fill = decode(bytes.subarray(HEADER_SIZE + cells, HEADER_SIZE + cells * 2));
 
 	const clueCount = view.getUint16(46, true);
-	const [strings, afterStrings] = readStrings(bytes, HEADER_SIZE + cells * 2, 3 + clueCount);
+	const [strings, afterStrings] = readStrings(bytes, HEADER_SIZE + cells * 2, 3 + clueCount, utf8);
 	const [title = '', author = '', copyright = '', ...clueStrings] = strings;
 
 	let notes = '';
 	let at = afterStrings;
 	if (at < bytes.length && !looksLikeExtension(bytes, at)) {
-		const [value, next] = readString(bytes, at);
+		const [value, next] = readString(bytes, at, utf8);
 		notes = value;
 		at = next;
 	}
@@ -335,7 +359,7 @@ export function fromPuz(bytes: Uint8Array): Puzzle {
 	const markup = extensions.GEXT;
 	const rebusTable = new Map<number, string>();
 	if (extensions.RTBL)
-		for (const item of decode(extensions.RTBL).split(';')) {
+		for (const item of decode(extensions.RTBL, utf8).split(';')) {
 			const colon = item.indexOf(':');
 			if (colon < 0) continue;
 			const label = item.slice(0, colon).trim();
@@ -350,12 +374,12 @@ export function fromPuz(bytes: Uint8Array): Puzzle {
 			const index = r * cols + c;
 			const square = emptySquare();
 			const answer = solution[index] ?? '';
-			const black = answer === BLACK || answer === BLACK_ALT;
+			const key = rebusGrid?.[index] ?? 0;
+			const rebus = key > 0 ? rebusTable.get(key - 1) : undefined;
+			const black = !rebus && (answer === BLACK || answer === BLACK_ALT);
 			if (black) square.black = true;
 			else {
 				let letter = answer;
-				const key = rebusGrid?.[index] ?? 0;
-				const rebus = key > 0 ? rebusTable.get(key - 1) : undefined;
 				if (rebus) {
 					letter = rebus;
 					square.rebus = true;
@@ -374,7 +398,7 @@ export function fromPuz(bytes: Uint8Array): Puzzle {
 	const { entries } = numberEntries(rows, cols, wallsOf(grid));
 	const clues: Record<string, string> = {};
 	entries.forEach((entry, i) => {
-		const html = sanitizeClueHtml(clueStrings[i] ?? '');
+		const html = clueHtmlFromText(clueStrings[i] ?? '');
 		if (clueText(html).trim()) clues[entryId(entry)] = html;
 	});
 
